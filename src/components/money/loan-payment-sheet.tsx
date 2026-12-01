@@ -1,0 +1,148 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+
+import { createFinLoanPayment } from "@/actions/finance";
+import { Button } from "@/components/ui/button";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { todayStr } from "@/lib/dates";
+import type { FinAccountOption } from "@/lib/money/transaction-queries";
+import { MONEY_CURRENCIES, type MoneyCurrency } from "@/lib/money/types";
+
+type LoanPaymentSheetProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  loanId: number;
+  defaultCurrency: string;
+  accounts: FinAccountOption[];
+};
+
+export function LoanPaymentSheet(props: LoanPaymentSheetProps) {
+  return (
+    <Drawer open={props.open} onOpenChange={props.onOpenChange}>
+      <DrawerContent>
+        <DrawerHeader>
+          <DrawerTitle>Add payment</DrawerTitle>
+        </DrawerHeader>
+        {props.open ? (
+          <LoanPaymentForm key={`pay-${props.loanId}`} {...props} />
+        ) : null}
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+function LoanPaymentForm({
+  onOpenChange,
+  loanId,
+  defaultCurrency,
+  accounts,
+}: LoanPaymentSheetProps) {
+  const checking =
+    accounts.find((a) => a.type === "checking") ?? accounts[0] ?? null;
+  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState<MoneyCurrency>(
+    (defaultCurrency as MoneyCurrency) || "USD",
+  );
+  const [accountId, setAccountId] = useState(
+    checking ? String(checking.id) : "",
+  );
+  const [date, setDate] = useState(todayStr());
+  const [note, setNote] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    startTransition(async () => {
+      const result = await createFinLoanPayment({
+        loanId,
+        amount,
+        currency,
+        accountId: Number(accountId),
+        date,
+        note: note || null,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Payment recorded");
+      onOpenChange(false);
+    });
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-3 px-4 pb-2">
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <Input
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="Amount"
+          className="h-11"
+          required
+        />
+        <Select
+          value={currency}
+          onValueChange={(v) => setCurrency(v as MoneyCurrency)}
+        >
+          <SelectTrigger className="h-11 w-24">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {MONEY_CURRENCIES.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <Select value={accountId} onValueChange={setAccountId}>
+        <SelectTrigger className="h-11 w-full">
+          <SelectValue placeholder="Account" />
+        </SelectTrigger>
+        <SelectContent>
+          {accounts.map((a) => (
+            <SelectItem key={a.id} value={String(a.id)}>
+              {a.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Input
+        type="date"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        className="h-11"
+        required
+      />
+      <Input
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder="Note (optional)"
+        className="h-11"
+      />
+      <DrawerFooter className="px-0">
+        <Button type="submit" className="h-11" disabled={pending}>
+          {pending ? "Saving…" : "Record payment"}
+        </Button>
+      </DrawerFooter>
+    </form>
+  );
+}

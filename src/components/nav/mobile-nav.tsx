@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   FileText,
   Settings,
+  Wallet,
 } from "lucide-react";
 
 import { logout } from "@/actions/auth";
@@ -28,7 +29,7 @@ import { cn } from "@/lib/utils";
 const tabLinks = [
   { href: "/", label: "Today", icon: CalendarDays },
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
-  { href: "/habits", label: "Habits", icon: Leaf },
+  { href: "/money", label: "Money", icon: Wallet },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
 ] as const;
 
@@ -61,6 +62,48 @@ export function MobileTopBar({ timer }: MobileTopBarProps) {
           }
         />
         <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuItem
+            className="min-h-11"
+            render={<Link href="/habits" />}
+          >
+            <Leaf className="size-4" />
+            Habits
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="min-h-11"
+            render={<Link href="/money" />}
+          >
+            <Wallet className="size-4" />
+            Money
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="min-h-11"
+            render={<Link href="/money/transactions" />}
+          >
+            <Wallet className="size-4" />
+            Transactions
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="min-h-11"
+            render={<Link href="/money/recurring" />}
+          >
+            <Wallet className="size-4" />
+            Recurring
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="min-h-11"
+            render={<Link href="/money/loans" />}
+          >
+            <Wallet className="size-4" />
+            Loans
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="min-h-11"
+            render={<Link href="/money/goals" />}
+          >
+            <Wallet className="size-4" />
+            Goals
+          </DropdownMenuItem>
           <DropdownMenuItem
             className="min-h-11"
             render={<Link href="/reports" />}

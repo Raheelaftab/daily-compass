@@ -43,6 +43,13 @@
       "when": 1795827199091,
       "tag": "0005_slimy_komodo",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796099829106,
+      "tag": "0006_sad_jasper_sitwell",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,10 @@
 import {
+  bigint,
   boolean,
   date,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   serial,
@@ -201,3 +203,123 @@ export const prayerLog = pgTable(
     index("prayer_log_date_idx").on(t.prayerDate),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// v3 Money (personal finance) — table names prefixed fin_
+// Amounts are integer cents; never floats. Reports use amountUsdCents.
+// ---------------------------------------------------------------------------
+
+export const finAccounts = pgTable("fin_accounts", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  type: text("type").notNull(), // cash | checking | savings | credit_card | other
+  currency: text("currency").notNull().default("USD"),
+  openingBalanceCents: bigint("opening_balance_cents", { mode: "number" })
+    .notNull()
+    .default(0),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const finCategories = pgTable(
+  "fin_categories",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(), // income | expense
+    costType: text("cost_type"), // fixed | variable (expense only)
+    monthlyBudgetCents: bigint("monthly_budget_cents", { mode: "number" }),
+    icon: text("icon"),
+    archived: boolean("archived").notNull().default(false),
+  },
+  (t) => [uniqueIndex("fin_categories_name_kind_unique").on(t.name, t.kind)],
+);
+
+export const finLoans = pgTable("fin_loans", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  lender: text("lender"),
+  direction: text("direction").notNull().default("i_owe"), // i_owe | owed_to_me
+  principalCents: bigint("principal_cents", { mode: "number" }).notNull(),
+  currency: text("currency").notNull().default("USD"),
+  fxRateToUsd: numeric("fx_rate_to_usd", { precision: 12, scale: 6 })
+    .notNull()
+    .default("1"),
+  startDate: date("start_date"),
+  interestRatePct: numeric("interest_rate_pct", { precision: 6, scale: 3 }),
+  plannedMonthlyPaymentCents: bigint("planned_monthly_payment_cents", {
+    mode: "number",
+  }),
+  active: boolean("active").notNull().default(true),
+  notes: text("notes"),
+});
+
+export const finGoals = pgTable("fin_goals", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  targetCents: bigint("target_cents", { mode: "number" }).notNull(),
+  currency: text("currency").notNull().default("USD"),
+  targetDate: date("target_date"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const finRecurring = pgTable("fin_recurring", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  type: text("type").notNull(), // subscription | bill | income
+  kind: text("kind").notNull(), // expense | income
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  currency: text("currency").notNull().default("USD"),
+  cycle: text("cycle").notNull(), // weekly | monthly | quarterly | yearly
+  nextDate: date("next_date").notNull(),
+  categoryId: integer("category_id").references(() => finCategories.id),
+  accountId: integer("account_id").references(() => finAccounts.id),
+  remindDaysBefore: integer("remind_days_before").notNull().default(3),
+  autoLog: boolean("auto_log").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  lastRemindedFor: date("last_reminded_for"),
+  notes: text("notes"),
+});
+
+export const finTransactions = pgTable(
+  "fin_transactions",
+  {
+    id: serial("id").primaryKey(),
+    date: date("date").notNull(),
+    kind: text("kind").notNull(), // income | expense | transfer | loan_payment | goal_contribution
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    currency: text("currency").notNull().default("USD"),
+    fxRateToUsd: numeric("fx_rate_to_usd", { precision: 12, scale: 6 })
+      .notNull()
+      .default("1"),
+    amountUsdCents: bigint("amount_usd_cents", { mode: "number" }).notNull(),
+    accountId: integer("account_id").references(() => finAccounts.id),
+    toAccountId: integer("to_account_id").references(() => finAccounts.id),
+    categoryId: integer("category_id").references(() => finCategories.id),
+    recurringId: integer("recurring_id").references(() => finRecurring.id),
+    loanId: integer("loan_id").references(() => finLoans.id),
+    goalId: integer("goal_id").references(() => finGoals.id),
+    note: text("note"),
+    source: text("source").notNull().default("web"), // web | telegram | csv | mcp | recurring
+    importHash: text("import_hash").unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index("fin_transactions_date_idx").on(t.date),
+    index("fin_transactions_category_idx").on(t.categoryId),
+    index("fin_transactions_kind_idx").on(t.kind),
+  ],
+);
+
+/** Single-row finance settings (id = 1). */
+export const finSettings = pgTable("fin_settings", {
+  id: integer("id").primaryKey().default(1),
+  defaultCurrency: text("default_currency").default("USD"),
+  aedToUsd: numeric("aed_to_usd", { precision: 12, scale: 6 }).default(
+    "0.272294",
+  ),
+  pkrToUsd: numeric("pkr_to_usd", { precision: 12, scale: 6 }).default(
+    "0.0036",
+  ),
+  monthStartDay: integer("month_start_day").default(1),
+});

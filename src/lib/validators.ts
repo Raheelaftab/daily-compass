@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { parseDollarsToCents } from "@/lib/money/amount";
+import { MONEY_CURRENCIES } from "@/lib/money/types";
 import { isValidRecurrenceString, serializeRecurrence, parseRecurrence } from "@/lib/recurrence";
 
 export const loginSchema = z.object({
@@ -182,4 +184,180 @@ export type UpdateTelegramDigestsInput = z.infer<
 export type UpdatePrayerSettingsInput = z.infer<
   typeof updatePrayerSettingsSchema
 >;
+
+const optionalNote = z
+  .union([z.literal(""), z.string().trim().max(500)])
+  .optional()
+  .transform((value) => (value === "" || value == null ? null : value));
+
+/** Positive amount in cents from a dollar string/number. */
+export const moneyAmountCentsSchema = z
+  .union([z.string(), z.number()])
+  .transform((value, ctx) => {
+    const cents = parseDollarsToCents(value);
+    if (cents == null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter a valid amount greater than 0",
+      });
+      return z.NEVER;
+    }
+    return cents;
+  });
+
+export const finTxKindSchema = z.enum(["income", "expense"]);
+export const moneyCurrencySchema = z.enum(MONEY_CURRENCIES);
+
+export const createFinTransactionSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+  kind: finTxKindSchema,
+  amount: moneyAmountCentsSchema,
+  currency: moneyCurrencySchema.default("USD"),
+  accountId: z.coerce.number().int().positive(),
+  categoryId: z.coerce.number().int().positive(),
+  note: optionalNote,
+});
+
+export const updateFinTransactionSchema = createFinTransactionSchema.extend({
+  id: z.coerce.number().int().positive(),
+});
+
+export const deleteFinTransactionSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export type CreateFinTransactionInput = z.infer<
+  typeof createFinTransactionSchema
+>;
+export type UpdateFinTransactionInput = z.infer<
+  typeof updateFinTransactionSchema
+>;
+
+export const finRecurringTypeSchema = z.enum([
+  "subscription",
+  "bill",
+  "income",
+]);
+export const finRecurringCycleSchema = z.enum([
+  "weekly",
+  "monthly",
+  "quarterly",
+  "yearly",
+]);
+
+export const createFinRecurringSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(120),
+  type: finRecurringTypeSchema,
+  amount: moneyAmountCentsSchema,
+  currency: moneyCurrencySchema.default("USD"),
+  cycle: finRecurringCycleSchema,
+  nextDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+  categoryId: z.coerce.number().int().positive().optional().nullable(),
+  accountId: z.coerce.number().int().positive().optional().nullable(),
+  remindDaysBefore: z.coerce.number().int().min(0).max(30).default(3),
+  autoLog: z.coerce.boolean().default(false),
+  notes: optionalNote,
+});
+
+export const updateFinRecurringSchema = createFinRecurringSchema.extend({
+  id: z.coerce.number().int().positive(),
+  active: z.coerce.boolean().optional(),
+});
+
+export const finRecurringIdSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+const optionalNullableYmd = z
+  .union([
+    z.literal(""),
+    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+    z.null(),
+  ])
+  .optional()
+  .transform((value) => (value === "" || value == null ? null : value));
+
+const optionalInterestRatePct = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const n = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      ctx.addIssue({ code: "custom", message: "Invalid interest rate" });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+const optionalPlannedMonthlyPayment = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const cents = parseDollarsToCents(value);
+    if (cents == null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter a valid monthly payment",
+      });
+      return z.NEVER;
+    }
+    return cents;
+  });
+
+export const createFinLoanSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(120),
+  lender: optionalNote,
+  direction: z.enum(["i_owe", "owed_to_me"]).default("i_owe"),
+  principal: moneyAmountCentsSchema,
+  currency: moneyCurrencySchema.default("USD"),
+  startDate: optionalNullableYmd,
+  interestRatePct: optionalInterestRatePct,
+  plannedMonthlyPayment: optionalPlannedMonthlyPayment,
+  notes: optionalNote,
+});
+
+export const updateFinLoanSchema = createFinLoanSchema.extend({
+  id: z.coerce.number().int().positive(),
+  active: z.coerce.boolean().optional(),
+});
+
+export const finLoanIdSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export const createFinLoanPaymentSchema = z.object({
+  loanId: z.coerce.number().int().positive(),
+  amount: moneyAmountCentsSchema,
+  currency: moneyCurrencySchema.default("USD"),
+  accountId: z.coerce.number().int().positive(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+  note: optionalNote,
+});
+
+export const createFinGoalSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(120),
+  target: moneyAmountCentsSchema,
+  currency: moneyCurrencySchema.default("USD"),
+  targetDate: optionalNullableYmd,
+});
+
+export const updateFinGoalSchema = createFinGoalSchema.extend({
+  id: z.coerce.number().int().positive(),
+  active: z.coerce.boolean().optional(),
+});
+
+export const finGoalIdSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export const createFinGoalContributionSchema = z.object({
+  goalId: z.coerce.number().int().positive(),
+  amount: moneyAmountCentsSchema,
+  currency: moneyCurrencySchema.default("USD"),
+  accountId: z.coerce.number().int().positive(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+  note: optionalNote,
+});
 

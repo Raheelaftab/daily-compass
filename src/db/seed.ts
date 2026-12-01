@@ -68,11 +68,55 @@ const HABIT_SEED = [
   { name: "20-minute walk", sortOrder: 4 },
 ] as const;
 
+const FIN_ACCOUNT_SEED = [
+  { name: "Cash", type: "cash" },
+  { name: "Checking", type: "checking" },
+  { name: "Credit card", type: "credit_card" },
+  { name: "Savings", type: "savings" },
+] as const;
+
+const FIN_INCOME_CATEGORY_SEED = [
+  "Salary",
+  "Pangea",
+  "Rinoviy",
+  "Other income",
+] as const;
+
+const FIN_EXPENSE_FIXED_SEED = [
+  "Rent",
+  "Utilities",
+  "Phone & internet",
+  "Car payment",
+  "Car insurance",
+  "Subscriptions",
+  "Loan repayment",
+  "Family support (sent home)",
+] as const;
+
+const FIN_EXPENSE_VARIABLE_SEED = [
+  "Groceries",
+  "Eating out",
+  "Gas",
+  "Shopping",
+  "Health",
+  "Entertainment",
+  "Travel",
+  "Gifts",
+  "Other",
+] as const;
+
 async function seed() {
   // Dynamic imports so dotenv loads before DATABASE_URL is read.
   const { eq } = await import("drizzle-orm");
   const { db } = await import("./index");
-  const { areas, habits, telegramSettings } = await import("./schema");
+  const {
+    areas,
+    finAccounts,
+    finCategories,
+    finSettings,
+    habits,
+    telegramSettings,
+  } = await import("./schema");
 
   for (const area of AREA_SEED) {
     await db
@@ -138,7 +182,49 @@ async function seed() {
     await db.insert(telegramSettings).values({});
   }
 
-  console.log("Seed complete: 8 areas, 4 habits, telegram settings");
+  // Finance seed — only when tables are empty (idempotent for first run).
+  const [existingAccount] = await db.select().from(finAccounts).limit(1);
+  if (!existingAccount) {
+    await db.insert(finAccounts).values(
+      FIN_ACCOUNT_SEED.map((account) => ({
+        name: account.name,
+        type: account.type,
+        currency: "USD",
+        openingBalanceCents: 0,
+        archived: false,
+      })),
+    );
+  }
+
+  const [existingCategory] = await db.select().from(finCategories).limit(1);
+  if (!existingCategory) {
+    await db.insert(finCategories).values([
+      ...FIN_INCOME_CATEGORY_SEED.map((name) => ({
+        name,
+        kind: "income",
+        costType: null,
+      })),
+      ...FIN_EXPENSE_FIXED_SEED.map((name) => ({
+        name,
+        kind: "expense",
+        costType: "fixed",
+      })),
+      ...FIN_EXPENSE_VARIABLE_SEED.map((name) => ({
+        name,
+        kind: "expense",
+        costType: "variable",
+      })),
+    ]);
+  }
+
+  const [finSettingsRow] = await db.select().from(finSettings).limit(1);
+  if (!finSettingsRow) {
+    await db.insert(finSettings).values({ id: 1 });
+  }
+
+  console.log(
+    "Seed complete: 8 areas, 4 habits, telegram settings, finance defaults",
+  );
 }
 
 seed()

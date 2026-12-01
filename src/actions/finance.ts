@@ -1,0 +1,707 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+
+import { db } from "@/db";
+import {
+  finAccounts,
+  finCategories,
+  finGoals,
+  finLoans,
+  finRecurring,
+  finTransactions,
+} from "@/db/schema";
+import { fail, ok, type ActionResult } from "@/lib/action-result";
+import { requireSession } from "@/lib/auth";
+import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
+import { getOrCreateFinSettings } from "@/lib/money/queries";
+import {
+  advanceRecurringDate,
+  type RecurringCycle,
+  type RecurringType,
+} from "@/lib/money/recurring";
+import {
+  createFinGoalContributionSchema,
+  createFinGoalSchema,
+  createFinLoanPaymentSchema,
+  createFinLoanSchema,
+  createFinRecurringSchema,
+  createFinTransactionSchema,
+  deleteFinTransactionSchema,
+  finGoalIdSchema,
+  finLoanIdSchema,
+  finRecurringIdSchema,
+  updateFinGoalSchema,
+  updateFinLoanSchema,
+  updateFinRecurringSchema,
+  updateFinTransactionSchema,
+} from "@/lib/validators";
+
+function revalidateMoneyPaths() {
+  revalidatePath("/money");
+  revalidatePath("/money/transactions");
+  revalidatePath("/money/recurring");
+  revalidatePath("/money/loans");
+  revalidatePath("/money/goals");
+}
+
+async function assertAccount(accountId: number) {
+  const [account] = await db
+    .select({ id: finAccounts.id, archived: finAccounts.archived })
+    .from(finAccounts)
+    .where(eq(finAccounts.id, accountId))
+    .limit(1);
+  if (!account || account.archived) return null;
+  return account;
+}
+
+async function assertCategory(
+  categoryId: number,
+  kind: "income" | "expense",
+) {
+  const [category] = await db
+    .select({
+      id: finCategories.id,
+      kind: finCategories.kind,
+      archived: finCategories.archived,
+    })
+    .from(finCategories)
+    .where(eq(finCategories.id, categoryId))
+    .limit(1);
+  if (!category || category.archived) return null;
+  if (category.kind !== kind) return null;
+  return category;
+}
+
+function kindForRecurringType(type: RecurringType): "income" | "expense" {
+  return type === "income" ? "income" : "expense";
+}
+
+export async function createFinTransaction(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = createFinTransactionSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid transaction");
+  }
+
+  const data = parsed.data;
+  const account = await assertAccount(data.accountId);
+  if (!account) return fail("Account not found");
+
+  const category = await assertCategory(data.categoryId, data.kind);
+  if (!category) {
+    return fail("Category must match the transaction kind");
+  }
+
+  const settings = await getOrCreateFinSettings();
+  const amountUsdCents = convertAmountToUsdCents(
+    data.amount,
+    data.currency,
+    settings.rates,
+  );
+  const rate = fxRateToUsd(data.currency, settings.rates);
+
+  await db.insert(finTransactions).values({
+    date: data.date,
+    kind: data.kind,
+    amountCents: data.amount,
+    currency: data.currency,
+    fxRateToUsd: String(rate),
+    amountUsdCents,
+    accountId: data.accountId,
+    categoryId: data.categoryId,
+    note: data.note,
+    source: "web",
+  });
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function updateFinTransaction(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = updateFinTransactionSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid transaction");
+  }
+
+  const data = parsed.data;
+  const [existing] = await db
+    .select({
+      id: finTransactions.id,
+      kind: finTransactions.kind,
+    })
+    .from(finTransactions)
+    .where(and(eq(finTransactions.id, data.id)))
+    .limit(1);
+
+  if (!existing) return fail("Transaction not found");
+  if (existing.kind !== "income" && existing.kind !== "expense") {
+    return fail("Only income and expense transactions can be edited here");
+  }
+
+  const account = await assertAccount(data.accountId);
+  if (!account) return fail("Account not found");
+
+  const category = await assertCategory(data.categoryId, data.kind);
+  if (!category) {
+    return fail("Category must match the transaction kind");
+  }
+
+  const settings = await getOrCreateFinSettings();
+  const amountUsdCents = convertAmountToUsdCents(
+    data.amount,
+    data.currency,
+    settings.rates,
+  );
+  const rate = fxRateToUsd(data.currency, settings.rates);
+
+  await db
+    .update(finTransactions)
+    .set({
+      date: data.date,
+      kind: data.kind,
+      amountCents: data.amount,
+      currency: data.currency,
+      fxRateToUsd: String(rate),
+      amountUsdCents,
+      accountId: data.accountId,
+      categoryId: data.categoryId,
+      note: data.note,
+    })
+    .where(eq(finTransactions.id, data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function deleteFinTransaction(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = deleteFinTransactionSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid transaction");
+  }
+
+  const [existing] = await db
+    .select({
+      id: finTransactions.id,
+      kind: finTransactions.kind,
+    })
+    .from(finTransactions)
+    .where(eq(finTransactions.id, parsed.data.id))
+    .limit(1);
+
+  if (!existing) return fail("Transaction not found");
+  if (existing.kind !== "income" && existing.kind !== "expense") {
+    return fail("Only income and expense transactions can be deleted here");
+  }
+
+  await db
+    .delete(finTransactions)
+    .where(eq(finTransactions.id, parsed.data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Recurring
+// ---------------------------------------------------------------------------
+
+export async function createFinRecurring(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = createFinRecurringSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid recurring item");
+  }
+
+  const data = parsed.data;
+  const kind = kindForRecurringType(data.type);
+
+  if (data.accountId != null) {
+    const account = await assertAccount(data.accountId);
+    if (!account) return fail("Account not found");
+  }
+  if (data.categoryId != null) {
+    const category = await assertCategory(data.categoryId, kind);
+    if (!category) return fail("Category must match the recurring kind");
+  }
+
+  await db.insert(finRecurring).values({
+    name: data.name,
+    type: data.type,
+    kind,
+    amountCents: data.amount,
+    currency: data.currency,
+    cycle: data.cycle,
+    nextDate: data.nextDate,
+    categoryId: data.categoryId ?? null,
+    accountId: data.accountId ?? null,
+    remindDaysBefore: data.remindDaysBefore,
+    autoLog: data.autoLog,
+    active: true,
+    notes: data.notes,
+  });
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function updateFinRecurring(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = updateFinRecurringSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid recurring item");
+  }
+
+  const data = parsed.data;
+  const [existing] = await db
+    .select({ id: finRecurring.id })
+    .from(finRecurring)
+    .where(eq(finRecurring.id, data.id))
+    .limit(1);
+  if (!existing) return fail("Recurring item not found");
+
+  const kind = kindForRecurringType(data.type);
+  if (data.accountId != null) {
+    const account = await assertAccount(data.accountId);
+    if (!account) return fail("Account not found");
+  }
+  if (data.categoryId != null) {
+    const category = await assertCategory(data.categoryId, kind);
+    if (!category) return fail("Category must match the recurring kind");
+  }
+
+  await db
+    .update(finRecurring)
+    .set({
+      name: data.name,
+      type: data.type,
+      kind,
+      amountCents: data.amount,
+      currency: data.currency,
+      cycle: data.cycle,
+      nextDate: data.nextDate,
+      categoryId: data.categoryId ?? null,
+      accountId: data.accountId ?? null,
+      remindDaysBefore: data.remindDaysBefore,
+      autoLog: data.autoLog,
+      notes: data.notes,
+      ...(data.active !== undefined ? { active: data.active } : {}),
+    })
+    .where(eq(finRecurring.id, data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function pauseFinRecurring(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = finRecurringIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid recurring item");
+  }
+
+  const [existing] = await db
+    .select({ id: finRecurring.id, active: finRecurring.active })
+    .from(finRecurring)
+    .where(eq(finRecurring.id, parsed.data.id))
+    .limit(1);
+  if (!existing) return fail("Recurring item not found");
+
+  await db
+    .update(finRecurring)
+    .set({ active: !existing.active })
+    .where(eq(finRecurring.id, parsed.data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+/**
+ * Mark a recurring item paid: create a transaction (source recurring) and
+ * advance nextDate by one cycle (month-end clamp for monthly/quarterly/yearly).
+ */
+export async function markFinRecurringPaid(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = finRecurringIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid recurring item");
+  }
+
+  const [item] = await db
+    .select()
+    .from(finRecurring)
+    .where(eq(finRecurring.id, parsed.data.id))
+    .limit(1);
+  if (!item) return fail("Recurring item not found");
+  if (!item.active) return fail("Recurring item is paused");
+
+  const settings = await getOrCreateFinSettings();
+  const rate = fxRateToUsd(item.currency, settings.rates);
+  const amountUsdCents = convertAmountToUsdCents(
+    item.amountCents,
+    item.currency,
+    settings.rates,
+  );
+
+  const nextDate = advanceRecurringDate(
+    item.nextDate,
+    item.cycle as RecurringCycle,
+  );
+
+  await db.insert(finTransactions).values({
+    date: item.nextDate,
+    kind: item.kind,
+    amountCents: item.amountCents,
+    currency: item.currency,
+    fxRateToUsd: String(rate),
+    amountUsdCents,
+    accountId: item.accountId,
+    categoryId: item.categoryId,
+    recurringId: item.id,
+    note: item.name,
+    source: "recurring",
+  });
+
+  await db
+    .update(finRecurring)
+    .set({ nextDate })
+    .where(eq(finRecurring.id, item.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+/** Skip: advance nextDate without creating a transaction. */
+export async function skipFinRecurring(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = finRecurringIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid recurring item");
+  }
+
+  const [item] = await db
+    .select()
+    .from(finRecurring)
+    .where(eq(finRecurring.id, parsed.data.id))
+    .limit(1);
+  if (!item) return fail("Recurring item not found");
+
+  const nextDate = advanceRecurringDate(
+    item.nextDate,
+    item.cycle as RecurringCycle,
+  );
+
+  await db
+    .update(finRecurring)
+    .set({ nextDate })
+    .where(eq(finRecurring.id, item.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Loans
+// ---------------------------------------------------------------------------
+
+export async function createFinLoan(input: unknown): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = createFinLoanSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid loan");
+  }
+
+  const data = parsed.data;
+  const settings = await getOrCreateFinSettings();
+  const rate = fxRateToUsd(data.currency, settings.rates);
+
+  await db.insert(finLoans).values({
+    name: data.name,
+    lender: data.lender,
+    direction: data.direction,
+    principalCents: data.principal,
+    currency: data.currency,
+    fxRateToUsd: String(rate),
+    startDate: data.startDate,
+    interestRatePct:
+      data.interestRatePct == null ? null : String(data.interestRatePct),
+    plannedMonthlyPaymentCents: data.plannedMonthlyPayment,
+    active: true,
+    notes: data.notes,
+  });
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function updateFinLoan(input: unknown): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = updateFinLoanSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid loan");
+  }
+
+  const data = parsed.data;
+  const [existing] = await db
+    .select({ id: finLoans.id })
+    .from(finLoans)
+    .where(eq(finLoans.id, data.id))
+    .limit(1);
+  if (!existing) return fail("Loan not found");
+
+  const settings = await getOrCreateFinSettings();
+  const rate = fxRateToUsd(data.currency, settings.rates);
+
+  await db
+    .update(finLoans)
+    .set({
+      name: data.name,
+      lender: data.lender,
+      direction: data.direction,
+      principalCents: data.principal,
+      currency: data.currency,
+      fxRateToUsd: String(rate),
+      startDate: data.startDate,
+      interestRatePct:
+        data.interestRatePct == null ? null : String(data.interestRatePct),
+      plannedMonthlyPaymentCents: data.plannedMonthlyPayment,
+      notes: data.notes,
+      ...(data.active !== undefined ? { active: data.active } : {}),
+    })
+    .where(eq(finLoans.id, data.id));
+
+  revalidateMoneyPaths();
+  revalidatePath(`/money/loans/${data.id}`);
+  return ok();
+}
+
+export async function createFinLoanPayment(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = createFinLoanPaymentSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid payment");
+  }
+
+  const data = parsed.data;
+  const [loan] = await db
+    .select({ id: finLoans.id, active: finLoans.active })
+    .from(finLoans)
+    .where(eq(finLoans.id, data.loanId))
+    .limit(1);
+  if (!loan) return fail("Loan not found");
+
+  const account = await assertAccount(data.accountId);
+  if (!account) return fail("Account not found");
+
+  const settings = await getOrCreateFinSettings();
+  const rate = fxRateToUsd(data.currency, settings.rates);
+  const amountUsdCents = convertAmountToUsdCents(
+    data.amount,
+    data.currency,
+    settings.rates,
+  );
+
+  await db.insert(finTransactions).values({
+    date: data.date,
+    kind: "loan_payment",
+    amountCents: data.amount,
+    currency: data.currency,
+    fxRateToUsd: String(rate),
+    amountUsdCents,
+    accountId: data.accountId,
+    loanId: data.loanId,
+    note: data.note,
+    source: "web",
+  });
+
+  revalidateMoneyPaths();
+  revalidatePath(`/money/loans/${data.loanId}`);
+  return ok();
+}
+
+export async function toggleFinLoanActive(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = finLoanIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid loan");
+  }
+
+  const [existing] = await db
+    .select({ id: finLoans.id, active: finLoans.active })
+    .from(finLoans)
+    .where(eq(finLoans.id, parsed.data.id))
+    .limit(1);
+  if (!existing) return fail("Loan not found");
+
+  await db
+    .update(finLoans)
+    .set({ active: !existing.active })
+    .where(eq(finLoans.id, parsed.data.id));
+
+  revalidateMoneyPaths();
+  revalidatePath(`/money/loans/${parsed.data.id}`);
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Goals
+// ---------------------------------------------------------------------------
+
+export async function createFinGoal(input: unknown): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = createFinGoalSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid goal");
+  }
+
+  const data = parsed.data;
+  await db.insert(finGoals).values({
+    name: data.name,
+    targetCents: data.target,
+    currency: data.currency,
+    targetDate: data.targetDate,
+    active: true,
+  });
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function updateFinGoal(input: unknown): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = updateFinGoalSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid goal");
+  }
+
+  const data = parsed.data;
+  const [existing] = await db
+    .select({ id: finGoals.id })
+    .from(finGoals)
+    .where(eq(finGoals.id, data.id))
+    .limit(1);
+  if (!existing) return fail("Goal not found");
+
+  await db
+    .update(finGoals)
+    .set({
+      name: data.name,
+      targetCents: data.target,
+      currency: data.currency,
+      targetDate: data.targetDate,
+      ...(data.active !== undefined ? { active: data.active } : {}),
+    })
+    .where(eq(finGoals.id, data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function createFinGoalContribution(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = createFinGoalContributionSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid contribution");
+  }
+
+  const data = parsed.data;
+  const [goal] = await db
+    .select({ id: finGoals.id, active: finGoals.active })
+    .from(finGoals)
+    .where(eq(finGoals.id, data.goalId))
+    .limit(1);
+  if (!goal) return fail("Goal not found");
+
+  const account = await assertAccount(data.accountId);
+  if (!account) return fail("Account not found");
+
+  const settings = await getOrCreateFinSettings();
+  const rate = fxRateToUsd(data.currency, settings.rates);
+  const amountUsdCents = convertAmountToUsdCents(
+    data.amount,
+    data.currency,
+    settings.rates,
+  );
+
+  await db.insert(finTransactions).values({
+    date: data.date,
+    kind: "goal_contribution",
+    amountCents: data.amount,
+    currency: data.currency,
+    fxRateToUsd: String(rate),
+    amountUsdCents,
+    accountId: data.accountId,
+    goalId: data.goalId,
+    note: data.note,
+    source: "web",
+  });
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function toggleFinGoalActive(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = finGoalIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid goal");
+  }
+
+  const [existing] = await db
+    .select({ id: finGoals.id, active: finGoals.active })
+    .from(finGoals)
+    .where(eq(finGoals.id, parsed.data.id))
+    .limit(1);
+  if (!existing) return fail("Goal not found");
+
+  await db
+    .update(finGoals)
+    .set({ active: !existing.active })
+    .where(eq(finGoals.id, parsed.data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}

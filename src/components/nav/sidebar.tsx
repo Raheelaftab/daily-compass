@@ -9,6 +9,7 @@ import {
   Leaf,
   FileText,
   Settings,
+  Wallet,
 } from "lucide-react";
 
 import { logout } from "@/actions/auth";
@@ -21,6 +22,7 @@ const links = [
   { href: "/", label: "Today", icon: CalendarDays },
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/habits", label: "Habits", icon: Leaf },
+  { href: "/money", label: "Money", icon: Wallet },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/settings", label: "Settings", icon: Settings },
