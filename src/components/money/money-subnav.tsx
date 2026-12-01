@@ -5,13 +5,13 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
-const links = [
+const links: Array<{ href: string; label: string; exact?: boolean }> = [
   { href: "/money", label: "Overview", exact: true },
   { href: "/money/transactions", label: "Transactions" },
   { href: "/money/recurring", label: "Recurring" },
   { href: "/money/loans", label: "Loans" },
   { href: "/money/goals", label: "Goals" },
-] as const;
+];
 
 export function MoneySubnav() {
   const pathname = usePathname();

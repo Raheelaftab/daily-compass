@@ -210,7 +210,12 @@ function RecurringForm({
         className="h-11"
         required
       />
-      <Select value={accountId} onValueChange={setAccountId}>
+      <Select
+        value={accountId}
+        onValueChange={(v) => {
+          if (v != null) setAccountId(v);
+        }}
+      >
         <SelectTrigger className="h-11 w-full">
           <SelectValue placeholder="Account" />
         </SelectTrigger>
@@ -222,7 +227,12 @@ function RecurringForm({
           ))}
         </SelectContent>
       </Select>
-      <Select value={categoryId} onValueChange={setCategoryId}>
+      <Select
+        value={categoryId}
+        onValueChange={(v) => {
+          if (v != null) setCategoryId(v);
+        }}
+      >
         <SelectTrigger className="h-11 w-full">
           <SelectValue placeholder="Category" />
         </SelectTrigger>

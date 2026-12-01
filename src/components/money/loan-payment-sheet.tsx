@@ -113,7 +113,12 @@ function LoanPaymentForm({
           </SelectContent>
         </Select>
       </div>
-      <Select value={accountId} onValueChange={setAccountId}>
+      <Select
+        value={accountId}
+        onValueChange={(v) => {
+          if (v != null) setAccountId(v);
+        }}
+      >
         <SelectTrigger className="h-11 w-full">
           <SelectValue placeholder="Account" />
         </SelectTrigger>
