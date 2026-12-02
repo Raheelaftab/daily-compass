@@ -21,6 +21,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectItems,
 } from "@/components/ui/select";
 
 type SettingsViewProps = {
@@ -255,6 +256,12 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Calculation method</span>
             <Select
+              items={selectItems(
+                CALCULATION_METHODS.map((method) => ({
+                  value: String(method.id),
+                  label: method.label,
+                })),
+              )}
               value={prayerForm.method}
               onValueChange={(value) => {
                 if (value) setPrayerForm((p) => ({ ...p, method: value }));
@@ -275,6 +282,12 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Asr school</span>
             <Select
+              items={selectItems(
+                ASR_SCHOOLS.map((school) => ({
+                  value: String(school.id),
+                  label: school.label,
+                })),
+              )}
               value={prayerForm.school}
               onValueChange={(value) => {
                 if (value) setPrayerForm((p) => ({ ...p, school: value }));
@@ -471,6 +484,12 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
                   <div className="flex flex-col gap-1.5">
                     <span className="text-sm font-medium">Color</span>
                     <Select
+                      items={selectItems(
+                        AREA_COLOR_OPTIONS.map((color) => ({
+                          value: color,
+                          label: color,
+                        })),
+                      )}
                       value={form.color}
                       onValueChange={(value) => {
                         if (value) updateForm(area.id, { color: value });

@@ -12,6 +12,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import type { AreaRow, TaskWithArea } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -112,6 +114,7 @@ export function QuickLogForm({ areas, openTasks }: QuickLogFormProps) {
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Area</span>
           <Select
+            items={selectIdItems(areas)}
             value={areaId}
             onValueChange={(value) => {
               if (value) {
@@ -182,6 +185,13 @@ export function QuickLogForm({ areas, openTasks }: QuickLogFormProps) {
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Linked task</span>
           <Select
+            items={selectItems([
+              { value: "__none__", label: "None" },
+              ...linkedTasks.map((task) => ({
+                value: String(task.id),
+                label: task.title,
+              })),
+            ])}
             value={taskId || "__none__"}
             onValueChange={(value) => {
               if (value === "__none__" || value == null) setTaskId("");

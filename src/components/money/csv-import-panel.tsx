@@ -16,6 +16,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import {
   computeImportHash,
@@ -349,6 +351,7 @@ export function CsvImportPanel({
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <Select
+          items={selectIdItems(accounts)}
           value={accountId}
           onValueChange={(v) => {
             if (v == null) return;
@@ -396,6 +399,12 @@ export function CsvImportPanel({
               <div key={key} className="space-y-1">
                 <p className="text-xs text-muted-foreground">{label}</p>
                 <Select
+                  items={selectItems(
+                    headerOptions.map((h) => ({
+                      value: h,
+                      label: h === NONE ? "(none)" : h,
+                    })),
+                  )}
                   value={mapping[key]}
                   onValueChange={(v) => {
                     if (v == null) return;
@@ -473,6 +482,12 @@ export function CsvImportPanel({
                     </td>
                     <td className="px-3 py-2">
                       <Select
+                        items={selectIdItems(
+                          row.kind === "expense"
+                            ? expenseCategories
+                            : incomeCategories,
+                          [{ value: NONE, label: "(none)" }],
+                        )}
                         value={
                           row.categoryId != null
                             ? String(row.categoryId)

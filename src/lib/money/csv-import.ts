@@ -186,5 +186,7 @@ export const DEFAULT_CATEGORY_RULE_PATTERNS: Array<{
   { pattern: "COSTCO|WALMART|GIANT|TRADER JOE|WHOLE FOODS", categoryName: "Groceries" },
   { pattern: "SHELL|EXXON|BP|CHEVRON|WAWA", categoryName: "Gas" },
   { pattern: "NETFLIX|SPOTIFY|APPLE.COM|YOUTUBE", categoryName: "Subscriptions" },
-  { pattern: "UBER|LYFT|DOORDASH|GRUBHUB", categoryName: "Eating out" },
+  // Eating out before Transport so "UBER EATS" does not match UBER rides.
+  { pattern: "UBER EATS|DOORDASH|GRUBHUB", categoryName: "Eating out" },
+  { pattern: "UBER|LYFT", categoryName: "Transport" },
 ];

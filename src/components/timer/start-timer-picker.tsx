@@ -27,6 +27,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { AreaRow, TaskWithArea } from "@/lib/queries";
@@ -75,6 +77,7 @@ export function StartTimerPicker({ areas, openTasks }: StartTimerPickerProps) {
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Area</span>
         <Select
+          items={selectIdItems(areas)}
           value={areaId}
           onValueChange={(value) => {
             if (value == null) return;
@@ -97,6 +100,13 @@ export function StartTimerPicker({ areas, openTasks }: StartTimerPickerProps) {
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Task (optional)</span>
         <Select
+          items={selectItems([
+            { value: "__none__", label: "No task" },
+            ...linkedTasks.map((task) => ({
+              value: String(task.id),
+              label: task.title,
+            })),
+          ])}
           value={taskId || "__none__"}
           onValueChange={(value) => {
             if (value == null || value === "__none__") {

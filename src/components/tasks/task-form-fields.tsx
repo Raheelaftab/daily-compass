@@ -7,6 +7,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { AreaRow } from "@/lib/queries";
@@ -85,6 +87,7 @@ export function TaskFormFields({
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Area</span>
         <Select
+          items={selectIdItems(areas)}
           value={values.areaId}
           onValueChange={(areaId) => {
             if (areaId != null) onChange({ ...values, areaId });
@@ -106,6 +109,11 @@ export function TaskFormFields({
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Priority</span>
         <Select
+          items={selectItems([
+            { value: "high", label: "High" },
+            { value: "medium", label: "Medium" },
+            { value: "low", label: "Low" },
+          ])}
           value={values.priority}
           onValueChange={(priority) => {
             if (
@@ -144,6 +152,13 @@ export function TaskFormFields({
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Repeat</span>
         <Select
+          items={selectItems([
+            { value: "none", label: "None" },
+            { value: "daily", label: "Daily" },
+            { value: "weekdays", label: "Weekdays (Mon–Fri)" },
+            { value: "weekly", label: "Weekly (pick days)" },
+            { value: "monthly", label: "Monthly (day of month)" },
+          ])}
           value={values.recurrence.kind}
           onValueChange={(kind) => {
             if (

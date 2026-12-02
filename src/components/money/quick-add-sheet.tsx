@@ -19,6 +19,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import { todayStr } from "@/lib/dates";
 import type {
@@ -173,6 +175,7 @@ function QuickAddForm({
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Category</span>
           <Select
+            items={selectIdItems(categories)}
             value={resolvedCategoryId}
             onValueChange={(value) => {
               if (value) setCategoryId(value);
@@ -194,6 +197,7 @@ function QuickAddForm({
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Account</span>
           <Select
+            items={selectIdItems(accounts)}
             value={accountId}
             onValueChange={(value) => {
               if (value) setAccountId(value);
@@ -248,6 +252,9 @@ function QuickAddForm({
         </button>
         {showCurrency ? (
           <Select
+            items={selectItems(
+              MONEY_CURRENCIES.map((code) => ({ value: code, label: code })),
+            )}
             value={currency}
             onValueChange={(value) => {
               if (value) setCurrency(value as MoneyCurrency);

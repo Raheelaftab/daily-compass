@@ -64,6 +64,13 @@
       "when": 1796250606427,
       "tag": "0008_premium_taskmaster",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796254300000,
+      "tag": "0009_session8b_settings",
+      "breakpoints": true
     }
   ]
 }

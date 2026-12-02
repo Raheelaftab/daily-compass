@@ -18,6 +18,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import { addMonths, formatMonthLabel } from "@/lib/dates";
 import { formatMoney } from "@/lib/money/format";
@@ -160,6 +162,11 @@ export function TransactionsView({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Select
+          items={selectItems([
+            { value: "all", label: "All kinds" },
+            { value: "expense", label: "Expense" },
+            { value: "income", label: "Income" },
+          ])}
           value={data.filters.kind ?? "all"}
           onValueChange={(value) => {
             if (value) pushFilters({ kind: value });
@@ -176,6 +183,9 @@ export function TransactionsView({
         </Select>
 
         <Select
+          items={selectIdItems(allCategories, [
+            { value: "all", label: "All categories" },
+          ])}
           value={
             data.filters.categoryId != null
               ? String(data.filters.categoryId)
@@ -199,6 +209,9 @@ export function TransactionsView({
         </Select>
 
         <Select
+          items={selectIdItems(accounts, [
+            { value: "all", label: "All accounts" },
+          ])}
           value={
             data.filters.accountId != null
               ? String(data.filters.accountId)

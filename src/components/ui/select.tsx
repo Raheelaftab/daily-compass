@@ -5,7 +5,50 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+/**
+ * Base UI Select.Value shows the raw value unless Root gets an `items` map.
+ * Require `items` so closed triggers always show labels (never IDs).
+ */
+export type SelectOption = {
+  value: string | null
+  label: React.ReactNode
+}
+
+export type SelectItems =
+  | Record<string, React.ReactNode>
+  | ReadonlyArray<SelectOption>
+
+type SelectProps<Value> = Omit<
+  SelectPrimitive.Root.Props<Value>,
+  "items"
+> & {
+  items: SelectItems
+}
+
+function Select<Value = string>({ items, ...props }: SelectProps<Value>) {
+  return <SelectPrimitive.Root items={items} {...props} />
+}
+
+/** Build a typed items array for Select (value → label lookup). */
+export function selectItems(
+  options: ReadonlyArray<SelectOption>,
+): ReadonlyArray<SelectOption> {
+  return options
+}
+
+/** Map `{ id, name }` rows to Select items (stringified ids). */
+export function selectIdItems(
+  rows: ReadonlyArray<{ id: number; name: string }>,
+  extras: ReadonlyArray<SelectOption> = [],
+): ReadonlyArray<SelectOption> {
+  return [
+    ...extras,
+    ...rows.map((row) => ({
+      value: String(row.id),
+      label: row.name,
+    })),
+  ]
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (

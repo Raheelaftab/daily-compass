@@ -19,6 +19,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectItems,
 } from "@/components/ui/select";
 import { centsToDollarInput } from "@/lib/money/amount";
 import type { FinGoalRow } from "@/lib/money/goal-queries";
@@ -96,6 +97,9 @@ function GoalForm({ onOpenChange, editing }: GoalFormSheetProps) {
           required
         />
         <Select
+          items={selectItems(
+            MONEY_CURRENCIES.map((c) => ({ value: c, label: c })),
+          )}
           value={currency}
           onValueChange={(v) => setCurrency(v as MoneyCurrency)}
         >

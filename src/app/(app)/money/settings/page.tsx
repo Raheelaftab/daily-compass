@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { CategoriesSettingsPanel } from "@/components/money/categories-settings-panel";
+import { CategoryRulesPanel } from "@/components/money/category-rules-panel";
 import { CsvImportPanel } from "@/components/money/csv-import-panel";
 import { MoneySubnav } from "@/components/money/money-subnav";
 import {
@@ -10,21 +12,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import { buttonVariants } from "@/components/ui/button";
 import { listFinCategoryRules } from "@/lib/money/category-rules-queries";
+import { listFinCategoriesForSettings } from "@/lib/money/category-settings-queries";
 import {
   listFinAccounts,
   listFinCategories,
 } from "@/lib/money/transaction-queries";
 import { currentMonthKey, monthEnd, monthStart } from "@/lib/dates";
-import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 async function MoneySettingsContent() {
   await connection();
-  const [accounts, categories, rules] = await Promise.all([
+  const [accounts, categories, allCategories, rules] = await Promise.all([
     listFinAccounts(),
     listFinCategories(),
+    listFinCategoriesForSettings(),
     listFinCategoryRules(),
   ]);
 
@@ -37,9 +40,33 @@ async function MoneySettingsContent() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Money settings</h1>
         <p className="text-sm text-muted-foreground">
-          CSV import/export and category rules
+          Categories, CSV import/export, and keyword rules
         </p>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Categories</CardTitle>
+          <CardDescription>
+            Edit names, fixed/variable, budgets, and archive unused ones
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CategoriesSettingsPanel categories={allCategories} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Category rules</CardTitle>
+          <CardDescription>
+            Keyword patterns used to auto-categorize imports (first match wins)
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CategoryRulesPanel rules={rules} categories={allCategories} />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -74,31 +101,6 @@ async function MoneySettingsContent() {
               categoryId: r.categoryId,
             }))}
           />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Category rules</CardTitle>
-          <CardDescription>
-            Keyword patterns used to auto-categorize imports
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {rules.length === 0 ? (
-            <EmptyState>No rules yet. Run db:seed to load defaults.</EmptyState>
-          ) : (
-            <ul className="divide-y rounded-lg border">
-              {rules.map((rule) => (
-                <li key={rule.id} className="px-3 py-3 text-sm">
-                  <p className="font-medium">{rule.categoryName}</p>
-                  <p className="text-xs break-all text-muted-foreground">
-                    {rule.pattern}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
         </CardContent>
       </Card>
     </div>

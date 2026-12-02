@@ -130,8 +130,8 @@ Derived values (compute in queries, do not store):
 ### Seed (only if tables empty)
 - Accounts: Cash, Checking, Credit card, Savings.
 - Income categories: Salary, Pangea, Rinoviy, Other income.
-- Expense categories (fixed): Rent, Utilities, Internet, Mobile, University fee, Car payment, Car insurance, Subscriptions, Loan repayment, Family support (sent home).
-- Expense categories (variable): Groceries, Eating out, Gas, Shopping, Health, Entertainment, Travel, Gifts, Pocket money, Other.
+- Expense categories (fixed): Rent, Internet, Mobile, University fee, Car payment, Car insurance, Subscriptions, Loan repayment, Family support (sent home).
+- Expense categories (variable): Utilities, Groceries, Eating out, Gas, Transport, Shopping, Health, Entertainment, Travel, Gifts, Pocket money, Other.
 - No budgets, loans, goals or transactions seeded. The user enters real numbers in the UI.
 
 Generate the migration with drizzle-kit and apply it.
@@ -260,5 +260,11 @@ Commands from §5, reminder logic inside the existing morning cron, callback but
 - [x] Dashboard "Left to spend" card + non-fixed total; Telegram `/budget`; morning digest ≥ 80%.
 - [x] MCP: `fin_list_categories`, `fin_add_category`, `fin_add_recurring`, `fin_add_loan` (no deletes).
 - [x] Tests, lint, build, commit, push to `master` (no force).
+
+**Session 8b — Settings fixes**
+- [x] Global Select labels via required `items` + `selectItems` / `selectIdItems` helpers.
+- [x] `/money/settings`: category CRUD (edit/archive) + category rule add/edit/delete.
+- [x] Transport category + Eating out/Transport CSV rules; Utilities → variable; CSV account labels.
+- [x] Confirmed Session 8 MCP tools in production `tools/list`.
 
 After Session 7: full test run, build, commit, push to `master` (no force push).

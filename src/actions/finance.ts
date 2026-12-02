@@ -7,6 +7,7 @@ import { db } from "@/db";
 import {
   finAccounts,
   finCategories,
+  finCategoryRules,
   finGoals,
   finLoans,
   finRecurring,
@@ -27,17 +28,23 @@ import {
   type RecurringType,
 } from "@/lib/money/recurring";
 import {
+  createFinCategoryRuleSchema,
+  createFinCategorySchema,
   createFinGoalContributionSchema,
   createFinGoalSchema,
   createFinLoanPaymentSchema,
   createFinLoanSchema,
   createFinRecurringSchema,
   createFinTransactionSchema,
+  deleteFinCategoryRuleSchema,
   deleteFinTransactionSchema,
+  finCategoryIdSchema,
   finGoalIdSchema,
   finLoanIdSchema,
   finRecurringIdSchema,
   importFinTransactionsSchema,
+  updateFinCategoryRuleSchema,
+  updateFinCategorySchema,
   updateFinGoalSchema,
   updateFinLoanSchema,
   updateFinRecurringSchema,
@@ -858,4 +865,184 @@ export async function importFinTransactions(
         ? budgetAlerts.map((a) => a.message)
         : undefined,
   };
+}
+
+export async function createFinCategory(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = createFinCategorySchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid category");
+  }
+
+  const data = parsed.data;
+  const costType = data.kind === "expense" ? data.costType ?? null : null;
+  const monthlyBudgetCents =
+    data.kind === "expense" ? (data.monthlyBudget ?? null) : null;
+
+  try {
+    await db.insert(finCategories).values({
+      name: data.name,
+      kind: data.kind,
+      costType,
+      monthlyBudgetCents,
+      archived: false,
+    });
+  } catch {
+    return fail("A category with that name already exists");
+  }
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function updateFinCategory(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = updateFinCategorySchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid category");
+  }
+
+  const data = parsed.data;
+  const [existing] = await db
+    .select({ id: finCategories.id })
+    .from(finCategories)
+    .where(eq(finCategories.id, data.id))
+    .limit(1);
+  if (!existing) return fail("Category not found");
+
+  const costType = data.kind === "expense" ? data.costType ?? null : null;
+  const monthlyBudgetCents =
+    data.kind === "expense" ? (data.monthlyBudget ?? null) : null;
+
+  try {
+    await db
+      .update(finCategories)
+      .set({
+        name: data.name,
+        kind: data.kind,
+        costType,
+        monthlyBudgetCents,
+        ...(data.archived != null ? { archived: data.archived } : {}),
+      })
+      .where(eq(finCategories.id, data.id));
+  } catch {
+    return fail("A category with that name already exists");
+  }
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function archiveFinCategory(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = finCategoryIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid category");
+  }
+
+  const [existing] = await db
+    .select({ id: finCategories.id })
+    .from(finCategories)
+    .where(eq(finCategories.id, parsed.data.id))
+    .limit(1);
+  if (!existing) return fail("Category not found");
+
+  await db
+    .update(finCategories)
+    .set({ archived: true })
+    .where(eq(finCategories.id, parsed.data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function createFinCategoryRule(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = createFinCategoryRuleSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid rule");
+  }
+
+  const category = await assertCategoryExists(parsed.data.categoryId);
+  if (!category) return fail("Category not found");
+
+  await db.insert(finCategoryRules).values({
+    pattern: parsed.data.pattern,
+    categoryId: parsed.data.categoryId,
+  });
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function updateFinCategoryRule(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = updateFinCategoryRuleSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid rule");
+  }
+
+  const [existing] = await db
+    .select({ id: finCategoryRules.id })
+    .from(finCategoryRules)
+    .where(eq(finCategoryRules.id, parsed.data.id))
+    .limit(1);
+  if (!existing) return fail("Rule not found");
+
+  const category = await assertCategoryExists(parsed.data.categoryId);
+  if (!category) return fail("Category not found");
+
+  await db
+    .update(finCategoryRules)
+    .set({
+      pattern: parsed.data.pattern,
+      categoryId: parsed.data.categoryId,
+    })
+    .where(eq(finCategoryRules.id, parsed.data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function deleteFinCategoryRule(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = deleteFinCategoryRuleSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid rule");
+  }
+
+  const [existing] = await db
+    .select({ id: finCategoryRules.id })
+    .from(finCategoryRules)
+    .where(eq(finCategoryRules.id, parsed.data.id))
+    .limit(1);
+  if (!existing) return fail("Rule not found");
+
+  await db
+    .delete(finCategoryRules)
+    .where(eq(finCategoryRules.id, parsed.data.id));
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+async function assertCategoryExists(categoryId: number) {
+  const [category] = await db
+    .select({ id: finCategories.id })
+    .from(finCategories)
+    .where(eq(finCategories.id, categoryId))
+    .limit(1);
+  return category ?? null;
 }

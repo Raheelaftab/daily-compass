@@ -22,6 +22,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import { todayStr } from "@/lib/dates";
 import { centsToDollarInput } from "@/lib/money/amount";
@@ -147,6 +149,11 @@ function RecurringForm({
       />
       <div className="grid grid-cols-2 gap-2">
         <Select
+          items={selectItems([
+            { value: "subscription", label: "Subscription" },
+            { value: "bill", label: "Bill" },
+            { value: "income", label: "Income" },
+          ])}
           value={type}
           onValueChange={(v) =>
             onTypeChange(v as "subscription" | "bill" | "income")
@@ -162,6 +169,12 @@ function RecurringForm({
           </SelectContent>
         </Select>
         <Select
+          items={selectItems([
+            { value: "weekly", label: "Weekly" },
+            { value: "monthly", label: "Monthly" },
+            { value: "quarterly", label: "Quarterly" },
+            { value: "yearly", label: "Yearly" },
+          ])}
           value={cycle}
           onValueChange={(v) =>
             setCycle(v as "weekly" | "monthly" | "quarterly" | "yearly")
@@ -188,6 +201,9 @@ function RecurringForm({
           required
         />
         <Select
+          items={selectItems(
+            MONEY_CURRENCIES.map((c) => ({ value: c, label: c })),
+          )}
           value={currency}
           onValueChange={(v) => setCurrency(v as MoneyCurrency)}
         >
@@ -211,6 +227,7 @@ function RecurringForm({
         required
       />
       <Select
+        items={selectIdItems(accounts)}
         value={accountId}
         onValueChange={(v) => {
           if (v != null) setAccountId(v);
@@ -228,6 +245,7 @@ function RecurringForm({
         </SelectContent>
       </Select>
       <Select
+        items={selectIdItems(categories)}
         value={categoryId}
         onValueChange={(v) => {
           if (v != null) setCategoryId(v);

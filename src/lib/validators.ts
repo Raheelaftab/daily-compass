@@ -380,3 +380,81 @@ export const importFinTransactionsSchema = z.object({
     .max(5000),
 });
 
+/** Empty/null clears budget; otherwise positive dollar amount → cents. */
+export const optionalMonthlyBudgetCentsSchema = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const cents = parseDollarsToCents(value);
+    if (cents == null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter a valid budget amount greater than 0",
+      });
+      return z.NEVER;
+    }
+    return cents;
+  });
+
+export const createFinCategorySchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(120),
+    kind: finTxKindSchema,
+    costType: z.enum(["fixed", "variable"]).optional().nullable(),
+    monthlyBudget: optionalMonthlyBudgetCentsSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (data.kind === "income" && data.costType != null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Income categories cannot have fixed/variable",
+        path: ["costType"],
+      });
+    }
+    if (data.kind === "expense" && data.costType == null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Expense categories need fixed or variable",
+        path: ["costType"],
+      });
+    }
+  });
+
+export const updateFinCategorySchema = createFinCategorySchema.and(
+  z.object({
+    id: z.coerce.number().int().positive(),
+    archived: z.coerce.boolean().optional(),
+  }),
+);
+
+export const finCategoryIdSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export const createFinCategoryRuleSchema = z.object({
+  pattern: z
+    .string()
+    .trim()
+    .min(1, "Pattern is required")
+    .max(500),
+  categoryId: z.coerce.number().int().positive(),
+});
+
+export const updateFinCategoryRuleSchema = createFinCategoryRuleSchema.extend({
+  id: z.coerce.number().int().positive(),
+});
+
+export const deleteFinCategoryRuleSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export type CreateFinCategoryInput = z.infer<typeof createFinCategorySchema>;
+export type UpdateFinCategoryInput = z.infer<typeof updateFinCategorySchema>;
+export type CreateFinCategoryRuleInput = z.infer<
+  typeof createFinCategoryRuleSchema
+>;
+export type UpdateFinCategoryRuleInput = z.infer<
+  typeof updateFinCategoryRuleSchema
+>;
+

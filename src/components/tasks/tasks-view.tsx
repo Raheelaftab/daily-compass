@@ -14,6 +14,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import type { AreaRow, TaskStatusFilter, TaskWithArea } from "@/lib/queries";
 
@@ -80,6 +82,9 @@ export function TasksView({
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Area</span>
           <Select
+            items={selectIdItems(areas, [
+              { value: "all", label: "All areas" },
+            ])}
             value={areaFilter}
             onValueChange={(value) => {
               if (value) updateFilter("area", value);
@@ -104,6 +109,11 @@ export function TasksView({
             Status
           </span>
           <Select
+            items={selectItems([
+              { value: "open", label: "Open" },
+              { value: "done", label: "Done" },
+              { value: "all", label: "All" },
+            ])}
             value={statusFilter}
             onValueChange={(value) => {
               if (value === "open" || value === "done" || value === "all") {

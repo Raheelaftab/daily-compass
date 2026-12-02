@@ -84,7 +84,6 @@ const FIN_INCOME_CATEGORY_SEED = [
 
 const FIN_EXPENSE_FIXED_SEED = [
   "Rent",
-  "Utilities",
   "Internet",
   "Mobile",
   "University fee",
@@ -96,9 +95,11 @@ const FIN_EXPENSE_FIXED_SEED = [
 ] as const;
 
 const FIN_EXPENSE_VARIABLE_SEED = [
+  "Utilities",
   "Groceries",
   "Eating out",
   "Gas",
+  "Transport",
   "Shopping",
   "Health",
   "Entertainment",

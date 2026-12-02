@@ -19,6 +19,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectItems,
 } from "@/components/ui/select";
 import { centsToDollarInput } from "@/lib/money/amount";
 import type { FinLoanRow } from "@/lib/money/loan-queries";
@@ -111,6 +112,10 @@ function LoanForm({ onOpenChange, editing }: LoanFormSheetProps) {
         className="h-11"
       />
       <Select
+        items={selectItems([
+          { value: "i_owe", label: "I owe" },
+          { value: "owed_to_me", label: "Owed to me" },
+        ])}
         value={direction}
         onValueChange={(v) => setDirection(v as "i_owe" | "owed_to_me")}
       >
@@ -132,6 +137,9 @@ function LoanForm({ onOpenChange, editing }: LoanFormSheetProps) {
           required
         />
         <Select
+          items={selectItems(
+            MONEY_CURRENCIES.map((c) => ({ value: c, label: c })),
+          )}
           value={currency}
           onValueChange={(v) => setCurrency(v as MoneyCurrency)}
         >

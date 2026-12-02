@@ -19,6 +19,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  selectIdItems,
+  selectItems,
 } from "@/components/ui/select";
 import { todayStr } from "@/lib/dates";
 import type { FinAccountOption } from "@/lib/money/transaction-queries";
@@ -98,6 +100,9 @@ function GoalContributionForm({
           required
         />
         <Select
+          items={selectItems(
+            MONEY_CURRENCIES.map((c) => ({ value: c, label: c })),
+          )}
           value={currency}
           onValueChange={(v) => setCurrency(v as MoneyCurrency)}
         >
@@ -114,6 +119,7 @@ function GoalContributionForm({
         </Select>
       </div>
       <Select
+        items={selectIdItems(accounts)}
         value={accountId}
         onValueChange={(v) => {
           if (v != null) setAccountId(v);

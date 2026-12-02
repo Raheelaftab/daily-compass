@@ -131,4 +131,14 @@ describe("normalizeCsvDate + parseCsvAmountCell + rules", () => {
       ]),
     ).toBeNull();
   });
+
+  it("matches Uber Eats before Transport Uber rides", () => {
+    const rules = [
+      { pattern: "UBER EATS|DOORDASH|GRUBHUB", categoryId: 1 },
+      { pattern: "UBER|LYFT", categoryId: 2 },
+    ];
+    expect(matchCategoryRule("UBER EATS DOWNTOWN", rules)).toBe(1);
+    expect(matchCategoryRule("UBER TRIP", rules)).toBe(2);
+    expect(matchCategoryRule("LYFT RIDE", rules)).toBe(2);
+  });
 });
