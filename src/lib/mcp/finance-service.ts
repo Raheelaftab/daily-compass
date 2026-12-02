@@ -34,6 +34,7 @@ import { McpToolError } from "@/lib/mcp/service";
 
 import { listCreditCards } from "@/lib/money/card-queries";
 import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
+import { getMonthPlan } from "@/lib/money/plan-queries";
 
 import type {
   FinAddCardInput,
@@ -45,6 +46,7 @@ import type {
   FinListCategoriesInput,
   FinListRecurringInput,
   FinListTransactionsInput,
+  FinMonthPlanInput,
   FinMonthSummaryInput,
   FinSetBudgetInput,
   FinUpdateCardInput,
@@ -649,6 +651,56 @@ export async function finAddLoan(input: FinAddLoanInput) {
       input.plannedMonthlyPayment != null
         ? moneyPayload(input.plannedMonthlyPayment, input.currency)
         : null,
+  };
+}
+
+export async function finMonthPlan(input: FinMonthPlanInput) {
+  const plan = await getMonthPlan(input.month);
+  return {
+    month: plan.month,
+    income: moneyPayload(plan.incomeUsdCents),
+    totals: {
+      expected: moneyPayload(plan.totals.expectedUsdCents),
+      paidOrSpent: moneyPayload(plan.totals.paidOrSpentUsdCents),
+      remaining: moneyPayload(plan.totals.remainingUsdCents),
+      leftToSave:
+        plan.totals.leftToSaveUsdCents != null
+          ? moneyPayload(plan.totals.leftToSaveUsdCents)
+          : null,
+    },
+    bills: plan.bills.map((row) => ({
+      id: row.id,
+      name: row.name,
+      dueDate: row.dueDate,
+      status: row.status,
+      amount: moneyPayload(row.amountCents, row.currency),
+      amountUsd: moneyPayload(row.amountUsdCents),
+    })),
+    cards: plan.cards.map((row) => ({
+      id: row.id,
+      name: row.name,
+      last4: row.last4,
+      dueDate: row.dueDate,
+      status: row.status,
+      minPayment: moneyPayload(row.amountCents, row.currency),
+      amountUsd: moneyPayload(row.amountUsdCents),
+    })),
+    loans: plan.loans.map((row) => ({
+      id: row.id,
+      name: row.name,
+      dueDate: row.dueDate,
+      status: row.status,
+      plannedPayment: moneyPayload(row.amountCents, row.currency),
+      amountUsd: moneyPayload(row.amountUsdCents),
+    })),
+    budgets: plan.budgets.map((row) => ({
+      categoryId: row.categoryId,
+      name: row.name,
+      budget: moneyPayload(row.budgetUsdCents),
+      spent: moneyPayload(row.spentUsdCents),
+      left: moneyPayload(row.leftUsdCents),
+      percent: row.percent,
+    })),
   };
 }
 

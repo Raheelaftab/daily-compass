@@ -106,6 +106,56 @@ export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
       </div>
 
       <Card>
+        <CardHeader className="flex-row items-center justify-between gap-2">
+          <div>
+            <CardTitle>Monthly plan</CardTitle>
+            <CardDescription>
+              Expected {formatMoney(data.plan.totals.expectedUsdCents)} · paid{" "}
+              {formatMoney(data.plan.totals.paidOrSpentUsdCents)} · remaining{" "}
+              {formatMoney(data.plan.totals.remainingUsdCents)}
+            </CardDescription>
+          </div>
+          <Link
+            href={`/money/plan?month=${data.month}`}
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+          >
+            Open
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {data.plan.timeline.filter((i) => i.status === "overdue").length >
+          0 ? (
+            <ul className="space-y-1 text-sm text-red-600 dark:text-red-400">
+              {data.plan.timeline
+                .filter((i) => i.status === "overdue")
+                .slice(0, 3)
+                .map((item) => (
+                  <li key={`${item.kind}-${item.id}`}>
+                    🔴 {item.name} · {formatShortDate(item.dueDate)}
+                  </li>
+                ))}
+            </ul>
+          ) : data.plan.timeline.length === 0 ? (
+            <EmptyState className="border-0 py-2">
+              No bills due this month
+            </EmptyState>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {
+                data.plan.timeline.filter((i) => i.status !== "paid").length
+              }{" "}
+              still unpaid ·{" "}
+              {data.plan.timeline.filter((i) => i.status === "paid").length}{" "}
+              paid
+              {data.plan.totals.leftToSaveUsdCents != null
+                ? ` · left to save ${formatMoney(data.plan.totals.leftToSaveUsdCents)}`
+                : ""}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
         <CardHeader>
           <CardTitle>Cards</CardTitle>
           <CardDescription>

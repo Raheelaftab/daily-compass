@@ -147,6 +147,10 @@ const optionalLast4 = z
   .optional()
   .transform((value) => (value === "" || value == null ? null : value));
 
+export const finMonthPlanSchema = z.object({
+  month: monthKeySchema,
+});
+
 export const finListCardsSchema = z.object({});
 
 export const finAddCardSchema = z.object({
@@ -183,3 +187,4 @@ export type FinAddRecurringInput = z.infer<typeof finAddRecurringSchema>;
 export type FinAddLoanInput = z.infer<typeof finAddLoanSchema>;
 export type FinAddCardInput = z.infer<typeof finAddCardSchema>;
 export type FinUpdateCardInput = z.infer<typeof finUpdateCardSchema>;
+export type FinMonthPlanInput = z.infer<typeof finMonthPlanSchema>;

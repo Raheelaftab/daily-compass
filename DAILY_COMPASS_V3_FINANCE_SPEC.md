@@ -238,6 +238,7 @@ Gate all finance tools behind env `MCP_FINANCE_ENABLED=true` (if false, tools ar
 - `fin_list_cards()`
 - `fin_add_card({ name, creditLimit?, statementDay?, dueDay?, aprPct?, minPayment?, last4?, currency? })`
 - `fin_update_card({ name, newName?, creditLimit?, statementDay?, dueDay?, aprPct?, minPayment?, last4? })`
+- `fin_month_plan({ month? })` → bills, card minimums, loan payments, budgets, expected vs paid totals
 
 No delete tools. Validate with Zod. Return amounts as both cents and formatted strings.
 
@@ -283,5 +284,9 @@ Commands from §5, reminder logic inside the existing morning cron, callback but
 - [x] Credit-card fields on `fin_accounts`; Cards card on `/money` (balance/limit/available/util %).
 - [x] Pay card = transfer (not expense); Telegram due-3-day + 30% util alerts in morning cron.
 - [x] MCP: `fin_list_cards`, `fin_add_card`, `fin_update_card` (no deletes).
+
+**Session 10 — Monthly plan**
+- [x] `/money/plan` + dashboard summary: bills / card mins / loans / budgets with paid·due·overdue.
+- [x] Totals: expected, paid/spent, remaining, income − expected; Telegram `/plan`; MCP `fin_month_plan`.
 
 After Session 7: full test run, build, commit, push to `master` (no force push).

@@ -16,6 +16,7 @@ import {
   cmdBudget,
   cmdEarned,
   cmdMoneySummary,
+  cmdPlan,
   cmdSpent,
   type TelegramReply,
 } from "@/lib/telegram/money-ops";
@@ -48,6 +49,7 @@ const HELP_TEXT = [
   "/earned <amount> <category> [note]",
   "/money — this month income, spent, net",
   "/budget — category spent / budget / left",
+  "/plan — expected vs paid this month",
   "/bills — recurring due in 7 days",
   "/help",
 ].join("\n");
@@ -124,6 +126,8 @@ export async function handleTelegramText(
       return await cmdMoneySummary();
     case "budget":
       return await cmdBudget();
+    case "plan":
+      return await cmdPlan();
     case "bills":
       return await cmdBills();
     default:

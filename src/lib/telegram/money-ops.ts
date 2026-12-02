@@ -24,6 +24,7 @@ import {
 import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { formatMoney } from "@/lib/money/format";
+import { getMonthPlan } from "@/lib/money/plan-queries";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
   advanceRecurringDate,
@@ -510,6 +511,49 @@ export async function cmdBudget(): Promise<string> {
   lines.push(
     `Non-fixed left: ${formatMoney(nonFixedLeftUsdCents)}`,
   );
+  return lines.join("\n");
+}
+
+/** Telegram /plan — expected vs paid summary for the current month. */
+export async function cmdPlan(): Promise<string> {
+  const plan = await getMonthPlan();
+  const lines = [
+    `Plan ${plan.month}:`,
+    `Expected ${formatMoney(plan.totals.expectedUsdCents)} · paid ${formatMoney(plan.totals.paidOrSpentUsdCents)} · left ${formatMoney(plan.totals.remainingUsdCents)}`,
+  ];
+  if (plan.totals.leftToSaveUsdCents != null) {
+    lines.push(
+      `Income ${formatMoney(plan.incomeUsdCents)} − expected = ${formatMoney(plan.totals.leftToSaveUsdCents)} to save`,
+    );
+  }
+
+  const unpaid = plan.timeline.filter((i) => i.status !== "paid");
+  if (unpaid.length === 0) {
+    lines.push("All bills/cards/loans paid ✓");
+  } else {
+    lines.push("Unpaid:");
+    for (const item of unpaid.slice(0, 12)) {
+      const mark =
+        item.status === "overdue" ? "🔴" : item.status === "due" ? "⏳" : "✅";
+      lines.push(
+        `${mark} ${item.name}: ${formatMoney(item.amountCents, item.currency)} · ${item.dueDate}`,
+      );
+    }
+    if (unpaid.length > 12) {
+      lines.push(`… +${unpaid.length - 12} more`);
+    }
+  }
+
+  const hotBudgets = plan.budgets.filter((b) => b.percent >= 80).slice(0, 5);
+  if (hotBudgets.length > 0) {
+    lines.push("Budgets ≥ 80%:");
+    for (const b of hotBudgets) {
+      lines.push(
+        `• ${b.name}: ${formatMoney(b.spentUsdCents)} / ${formatMoney(b.budgetUsdCents)}`,
+      );
+    }
+  }
+
   return lines.join("\n");
 }
 

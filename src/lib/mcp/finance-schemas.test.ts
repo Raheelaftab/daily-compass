@@ -130,6 +130,19 @@ describe("fin_list/add category, recurring, loan schemas", () => {
   });
 });
 
+describe("fin_month_plan schema", () => {
+  it("accepts optional month", async () => {
+    const { finMonthPlanSchema } = await import("./finance-schemas");
+    expect(finMonthPlanSchema.parse({}).month).toBeUndefined();
+    expect(finMonthPlanSchema.parse({ month: "2026-03" }).month).toBe(
+      "2026-03",
+    );
+    expect(finMonthPlanSchema.safeParse({ month: "2026-3" }).success).toBe(
+      false,
+    );
+  });
+});
+
 describe("fin card schemas", () => {
   it("adds and updates cards with last4 only", async () => {
     const { finAddCardSchema, finUpdateCardSchema } = await import(

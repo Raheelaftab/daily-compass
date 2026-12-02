@@ -55,6 +55,7 @@ import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 
 function revalidateMoneyPaths() {
   revalidatePath("/money");
+  revalidatePath("/money/plan");
   revalidatePath("/money/transactions");
   revalidatePath("/money/recurring");
   revalidatePath("/money/loans");

@@ -13,6 +13,7 @@ import {
   finListLoansSchema,
   finListRecurringSchema,
   finListTransactionsSchema,
+  finMonthPlanSchema,
   finMonthSummarySchema,
   finSetBudgetSchema,
   finUpdateCardSchema,
@@ -311,6 +312,17 @@ function registerFinanceTools(server: McpServer): void {
       inputSchema: finAddLoanSchema,
     },
     async (args) => runTool(() => financeService.finAddLoan(args)),
+  );
+
+  server.registerTool(
+    "fin_month_plan",
+    {
+      title: "Month plan (expected vs paid)",
+      description:
+        "Fixed bills, card minimums, loan payments, and budgets for a month with paid/due/overdue status. Optional month YYYY-MM.",
+      inputSchema: finMonthPlanSchema,
+    },
+    async (args) => runTool(() => financeService.finMonthPlan(args)),
   );
 
   server.registerTool(
