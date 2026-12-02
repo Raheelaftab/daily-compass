@@ -65,7 +65,7 @@ export function nextCardDueDate(
   today: string,
 ): string | null {
   if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) return null;
-  const [y, m, d] = today.split("-").map(Number);
+  const [y, m] = today.split("-").map(Number);
   const thisMonthDue = dateOnDayOfMonth(y, m - 1, dueDay);
   if (thisMonthDue >= today) return thisMonthDue;
   const next = m === 12 ? { y: y + 1, m: 0 } : { y, m };
