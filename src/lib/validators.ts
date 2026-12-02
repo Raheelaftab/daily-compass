@@ -361,3 +361,22 @@ export const createFinGoalContributionSchema = z.object({
   note: optionalNote,
 });
 
+export const importFinTransactionsSchema = z.object({
+  accountId: z.coerce.number().int().positive(),
+  currency: moneyCurrencySchema.default("USD"),
+  rows: z
+    .array(
+      z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+        kind: z.enum(["income", "expense"]),
+        amountCents: z.number().int().positive(),
+        categoryId: z.number().int().positive().nullable(),
+        note: z.string().trim().max(500).nullable(),
+        importHash: z.string().length(64),
+        skip: z.boolean().optional(),
+      }),
+    )
+    .min(1)
+    .max(5000),
+});
+

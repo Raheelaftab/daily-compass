@@ -11,6 +11,7 @@ const links: Array<{ href: string; label: string; exact?: boolean }> = [
   { href: "/money/recurring", label: "Recurring" },
   { href: "/money/loans", label: "Loans" },
   { href: "/money/goals", label: "Goals" },
+  { href: "/money/settings", label: "Settings" },
 ];
 
 export function MoneySubnav() {

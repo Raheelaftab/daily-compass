@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db";
@@ -32,6 +32,7 @@ import {
   finGoalIdSchema,
   finLoanIdSchema,
   finRecurringIdSchema,
+  importFinTransactionsSchema,
   updateFinGoalSchema,
   updateFinLoanSchema,
   updateFinRecurringSchema,
@@ -44,6 +45,8 @@ function revalidateMoneyPaths() {
   revalidatePath("/money/recurring");
   revalidatePath("/money/loans");
   revalidatePath("/money/goals");
+  revalidatePath("/money/settings");
+  revalidatePath("/reports");
 }
 
 async function assertAccount(accountId: number) {
@@ -704,4 +707,115 @@ export async function toggleFinGoalActive(
 
   revalidateMoneyPaths();
   return ok();
+}
+
+export type ImportFinTransactionsResult =
+  | { ok: true; imported: number; skipped: number }
+  | { ok: false; error: string };
+
+/** Return which import hashes already exist (for preview greying). */
+export async function findExistingImportHashes(
+  hashes: unknown,
+): Promise<{ ok: true; existing: string[] } | { ok: false; error: string }> {
+  await requireSession();
+  if (!Array.isArray(hashes)) {
+    return { ok: false, error: "Invalid hashes" };
+  }
+  const cleaned = hashes
+    .filter((h): h is string => typeof h === "string" && h.length === 64)
+    .slice(0, 5000);
+  if (cleaned.length === 0) return { ok: true, existing: [] };
+
+  const rows = await db
+    .select({ importHash: finTransactions.importHash })
+    .from(finTransactions)
+    .where(inArray(finTransactions.importHash, cleaned));
+
+  return {
+    ok: true,
+    existing: rows
+      .map((r) => r.importHash)
+      .filter((h): h is string => typeof h === "string"),
+  };
+}
+
+/** Confirm CSV import: insert non-duplicate rows in one batch. */
+export async function importFinTransactions(
+  input: unknown,
+): Promise<ImportFinTransactionsResult> {
+  await requireSession();
+
+  const parsed = importFinTransactionsSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid import payload",
+    };
+  }
+
+  const data = parsed.data;
+  const account = await assertAccount(data.accountId);
+  if (!account) return { ok: false, error: "Account not found" };
+
+  const candidates = data.rows.filter((row) => !row.skip);
+  if (candidates.length === 0) {
+    return { ok: true, imported: 0, skipped: data.rows.length };
+  }
+
+  const hashes = candidates.map((row) => row.importHash);
+  const existing = await db
+    .select({ importHash: finTransactions.importHash })
+    .from(finTransactions)
+    .where(inArray(finTransactions.importHash, hashes));
+  const existingSet = new Set(
+    existing.map((row) => row.importHash).filter(Boolean),
+  );
+
+  const settings = await getOrCreateFinSettings();
+  const rate = fxRateToUsd(data.currency, settings.rates);
+
+  const toInsert = [];
+  let skipped = data.rows.length - candidates.length;
+
+  for (const row of candidates) {
+    if (existingSet.has(row.importHash)) {
+      skipped += 1;
+      continue;
+    }
+    if (row.categoryId != null) {
+      const category = await assertCategory(row.categoryId, row.kind);
+      if (!category) {
+        return {
+          ok: false,
+          error: "Category must match the transaction kind",
+        };
+      }
+    }
+    const amountUsdCents = convertAmountToUsdCents(
+      row.amountCents,
+      data.currency,
+      settings.rates,
+    );
+    toInsert.push({
+      date: row.date,
+      kind: row.kind,
+      amountCents: row.amountCents,
+      currency: data.currency,
+      fxRateToUsd: String(rate),
+      amountUsdCents,
+      accountId: data.accountId,
+      categoryId: row.categoryId,
+      note: row.note,
+      source: "csv" as const,
+      importHash: row.importHash,
+    });
+    existingSet.add(row.importHash);
+  }
+
+  if (toInsert.length > 0) {
+    await db.insert(finTransactions).values(toInsert);
+  }
+
+  revalidateMoneyPaths();
+  return { ok: true, imported: toInsert.length, skipped };
 }

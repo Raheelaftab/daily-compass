@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { MonthReportView } from "@/components/reports/month-report-view";
 import { currentMonthKey, isMonthKey } from "@/lib/dates";
+import { getMonthlyMoneyReport } from "@/lib/money/monthly-money";
 import { getMonthlyReport } from "@/lib/queries";
 
 type MonthReportPageProps = {
@@ -22,10 +23,14 @@ async function MonthReportContent({
     notFound();
   }
 
-  const report = await getMonthlyReport(month);
+  const [report, money] = await Promise.all([
+    getMonthlyReport(month),
+    getMonthlyMoneyReport(month),
+  ]);
   return (
     <MonthReportView
       report={report}
+      money={money}
       currentMonthKey={currentMonthKey()}
     />
   );

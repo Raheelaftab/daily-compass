@@ -323,3 +323,12 @@ export const finSettings = pgTable("fin_settings", {
   ),
   monthStartDay: integer("month_start_day").default(1),
 });
+
+/** Keyword → category auto-categorize rules for CSV import. */
+export const finCategoryRules = pgTable("fin_category_rules", {
+  id: serial("id").primaryKey(),
+  pattern: text("pattern").notNull(), // pipe-separated keywords, e.g. COSTCO|WALMART
+  categoryId: integer("category_id")
+    .notNull()
+    .references(() => finCategories.id),
+});

@@ -113,10 +113,14 @@ async function seed() {
     areas,
     finAccounts,
     finCategories,
+    finCategoryRules,
     finSettings,
     habits,
     telegramSettings,
   } = await import("./schema");
+  const { DEFAULT_CATEGORY_RULE_PATTERNS } = await import(
+    "@/lib/money/csv-import"
+  );
 
   for (const area of AREA_SEED) {
     await db
@@ -220,6 +224,20 @@ async function seed() {
   const [finSettingsRow] = await db.select().from(finSettings).limit(1);
   if (!finSettingsRow) {
     await db.insert(finSettings).values({ id: 1 });
+  }
+
+  const [existingRule] = await db.select().from(finCategoryRules).limit(1);
+  if (!existingRule) {
+    const cats = await db.select().from(finCategories);
+    const byName = new Map(cats.map((c) => [c.name, c.id]));
+    const ruleRows = DEFAULT_CATEGORY_RULE_PATTERNS.flatMap((rule) => {
+      const categoryId = byName.get(rule.categoryName);
+      if (categoryId == null) return [];
+      return [{ pattern: rule.pattern, categoryId }];
+    });
+    if (ruleRows.length > 0) {
+      await db.insert(finCategoryRules).values(ruleRows);
+    }
   }
 
   console.log(

@@ -3,11 +3,14 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { areaDotClass } from "@/lib/areas";
 import { formatMinutes, minutesToHours } from "@/lib/dates";
+import { formatMoney } from "@/lib/money/format";
+import type { MonthlyMoneyReport } from "@/lib/money/monthly-money";
 import type { MonthlyReport } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 type MonthReportViewProps = {
   report: MonthlyReport;
+  money: MonthlyMoneyReport;
   currentMonthKey: string;
 };
 
@@ -49,10 +52,12 @@ function TaskList({
 
 export function MonthReportView({
   report,
+  money,
   currentMonthKey,
 }: MonthReportViewProps) {
   const tasksHref = `/api/export/tasks?from=${report.start}&to=${report.end}`;
   const logsHref = `/api/export/time-logs?from=${report.start}&to=${report.end}`;
+  const moneyHref = `/api/export/transactions?from=${report.start}&to=${report.end}`;
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -74,6 +79,12 @@ export function MonthReportView({
           className={cn(buttonVariants({ variant: "outline" }), "h-11")}
         >
           Export time logs CSV
+        </a>
+        <a
+          href={moneyHref}
+          className={cn(buttonVariants({ variant: "outline" }), "h-11")}
+        >
+          Export money CSV
         </a>
       </section>
 
@@ -173,6 +184,72 @@ export function MonthReportView({
         empty="Nothing slipped — nice"
         tasks={report.slippedTasks}
       />
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+          Money
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <div className="rounded-lg border p-4">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              Income
+            </p>
+            <p className="mt-1 text-xl font-semibold tabular-nums">
+              {formatMoney(money.incomeUsdCents)}
+            </p>
+          </div>
+          <div className="rounded-lg border p-4">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              Spent
+            </p>
+            <p className="mt-1 text-xl font-semibold tabular-nums">
+              {formatMoney(money.spentUsdCents)}
+            </p>
+          </div>
+          <div className="rounded-lg border p-4">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              Net
+            </p>
+            <p className="mt-1 text-xl font-semibold tabular-nums">
+              {formatMoney(money.netUsdCents)}
+            </p>
+          </div>
+          <div className="rounded-lg border p-4">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              Savings rate
+            </p>
+            <p className="mt-1 text-xl font-semibold tabular-nums">
+              {money.savingsRatePercent == null
+                ? "—"
+                : `${money.savingsRatePercent}%`}
+            </p>
+          </div>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Fixed {formatMoney(money.fixedUsdCents)} · Variable{" "}
+          {formatMoney(money.variableUsdCents)}
+        </p>
+        {money.topCategories.length === 0 ? (
+          <EmptyState>No spending recorded this month</EmptyState>
+        ) : (
+          <ul className="divide-y rounded-lg border">
+            {money.topCategories.map((cat) => (
+              <li
+                key={cat.name}
+                className="flex items-center justify-between gap-3 px-3 py-3 text-sm"
+              >
+                <span className="font-medium">{cat.name}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {formatMoney(cat.spentUsdCents)}
+                  {cat.budgetUsdCents != null
+                    ? ` / ${formatMoney(cat.budgetUsdCents)}`
+                    : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
