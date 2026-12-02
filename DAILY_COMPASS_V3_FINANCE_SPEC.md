@@ -43,6 +43,15 @@ fin_accounts
   openingBalanceCents bigint not null default 0
   archived boolean not null default false
   createdAt timestamptz default now()
+  -- credit_card only (null otherwise); never store full PAN
+  creditLimitCents bigint
+  statementDay int                   -- 1–31
+  dueDay int                         -- 1–31
+  aprPct numeric(6,3)
+  minPaymentCents bigint
+  last4 text                         -- optional last 4 digits only
+  lastDueRemindedFor date
+  utilAlertActive boolean not null default false
 
 fin_categories
   id serial pk
@@ -226,6 +235,9 @@ Gate all finance tools behind env `MCP_FINANCE_ENABLED=true` (if false, tools ar
 - `fin_add_category({ name, kind, costType? })`
 - `fin_add_recurring({ name, type, amount, cycle, nextDate, categoryName, accountName? })`
 - `fin_add_loan({ name, lender, principal, currency, startDate, plannedMonthlyPayment })`
+- `fin_list_cards()`
+- `fin_add_card({ name, creditLimit?, statementDay?, dueDay?, aprPct?, minPayment?, last4?, currency? })`
+- `fin_update_card({ name, newName?, creditLimit?, statementDay?, dueDay?, aprPct?, minPayment?, last4? })`
 
 No delete tools. Validate with Zod. Return amounts as both cents and formatted strings.
 
@@ -266,5 +278,10 @@ Commands from §5, reminder logic inside the existing morning cron, callback but
 - [x] `/money/settings`: category CRUD (edit/archive) + category rule add/edit/delete.
 - [x] Transport category + Eating out/Transport CSV rules; Utilities → variable; CSV account labels.
 - [x] Confirmed Session 8 MCP tools in production `tools/list`.
+
+**Session 9 — Credit cards**
+- [x] Credit-card fields on `fin_accounts`; Cards card on `/money` (balance/limit/available/util %).
+- [x] Pay card = transfer (not expense); Telegram due-3-day + 30% util alerts in morning cron.
+- [x] MCP: `fin_list_cards`, `fin_add_card`, `fin_update_card` (no deletes).
 
 After Session 7: full test run, build, commit, push to `master` (no force push).

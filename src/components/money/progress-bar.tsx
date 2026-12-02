@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 type ProgressBarProps = {
   /** 0–100+ (over 100 still fills full width). */
   percent: number;
-  tone?: "default" | "budget";
+  tone?: "default" | "budget" | "utilization";
   className?: string;
 };
 
@@ -14,6 +14,13 @@ function budgetToneClass(percent: number): string {
   return "bg-emerald-500";
 }
 
+/** Card utilization: green < 30%, amber 30–50%, red > 50%. */
+function utilizationToneClass(percent: number): string {
+  if (percent > 50) return "bg-red-500";
+  if (percent >= 30) return "bg-amber-500";
+  return "bg-emerald-500";
+}
+
 export function ProgressBar({
   percent,
   tone = "default",
@@ -21,7 +28,11 @@ export function ProgressBar({
 }: ProgressBarProps) {
   const clamped = Math.max(0, Math.min(100, percent));
   const fillClass =
-    tone === "budget" ? budgetToneClass(percent) : "bg-foreground";
+    tone === "budget"
+      ? budgetToneClass(percent)
+      : tone === "utilization"
+        ? utilizationToneClass(percent)
+        : "bg-foreground";
 
   return (
     <div

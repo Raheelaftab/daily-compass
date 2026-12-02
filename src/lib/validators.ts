@@ -458,3 +458,14 @@ export type UpdateFinCategoryRuleInput = z.infer<
   typeof updateFinCategoryRuleSchema
 >;
 
+export const payCreditCardSchema = z.object({
+  cardAccountId: z.coerce.number().int().positive(),
+  fromAccountId: z.coerce.number().int().positive(),
+  amount: moneyAmountCentsSchema,
+  currency: moneyCurrencySchema.default("USD"),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+  note: optionalNote,
+});
+
+export type PayCreditCardInput = z.infer<typeof payCreditCardSchema>;
+

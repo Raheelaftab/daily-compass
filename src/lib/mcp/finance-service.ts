@@ -32,7 +32,11 @@ import { getOrCreateFinSettings } from "@/lib/money/queries";
 import { listFinRecurring } from "@/lib/money/recurring-queries";
 import { McpToolError } from "@/lib/mcp/service";
 
+import { listCreditCards } from "@/lib/money/card-queries";
+import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
+
 import type {
+  FinAddCardInput,
   FinAddCategoryInput,
   FinAddLoanInput,
   FinAddLoanPaymentInput,
@@ -43,6 +47,7 @@ import type {
   FinListTransactionsInput,
   FinMonthSummaryInput,
   FinSetBudgetInput,
+  FinUpdateCardInput,
 } from "./finance-schemas";
 
 function moneyPayload(cents: number, currency = "USD") {
@@ -311,6 +316,10 @@ export async function finAddTransaction(input: FinAddTransactionInput) {
     if (budgetAlerts.length > 0) {
       alerts = budgetAlerts.map((a) => a.message);
       await sendBudgetAlertsToTelegram(budgetAlerts);
+    }
+    const cardAlerts = await checkAndSendCardUtilizationAlerts([account.id]);
+    if (cardAlerts.length > 0) {
+      alerts = [...(alerts ?? []), ...cardAlerts];
     }
   }
 
@@ -640,6 +649,140 @@ export async function finAddLoan(input: FinAddLoanInput) {
       input.plannedMonthlyPayment != null
         ? moneyPayload(input.plannedMonthlyPayment, input.currency)
         : null,
+  };
+}
+
+export async function finListCards() {
+  const data = await listCreditCards();
+  return {
+    totalUtilizationPercent: data.totalUtilizationPercent,
+    totalBalanceOwed: moneyPayload(data.totalBalanceOwedCents),
+    totalLimit: moneyPayload(data.totalLimitCents),
+    totalAvailable: moneyPayload(data.totalAvailableCents),
+    cards: data.cards.map((card) => ({
+      id: card.id,
+      name: card.name,
+      last4: card.last4,
+      currency: card.currency,
+      balanceOwed: moneyPayload(card.balanceOwedCents, card.currency),
+      creditLimit:
+        card.creditLimitCents != null
+          ? moneyPayload(card.creditLimitCents, card.currency)
+          : null,
+      available:
+        card.availableCents != null
+          ? moneyPayload(card.availableCents, card.currency)
+          : null,
+      utilizationPercent: card.utilizationPercent,
+      statementDay: card.statementDay,
+      dueDay: card.dueDay,
+      nextDueDate: card.nextDueDate,
+      aprPct: card.aprPct != null ? Number(card.aprPct) : null,
+      minPayment:
+        card.minPaymentCents != null
+          ? moneyPayload(card.minPaymentCents, card.currency)
+          : null,
+    })),
+  };
+}
+
+export async function finAddCard(input: FinAddCardInput) {
+  const [existing] = await db
+    .select({ id: finAccounts.id })
+    .from(finAccounts)
+    .where(
+      and(
+        ilike(finAccounts.name, input.name),
+        eq(finAccounts.type, "credit_card"),
+      ),
+    )
+    .limit(1);
+  if (existing) {
+    throw new McpToolError(`Credit card "${input.name}" already exists`);
+  }
+
+  const [inserted] = await db
+    .insert(finAccounts)
+    .values({
+      name: input.name,
+      type: "credit_card",
+      currency: input.currency,
+      openingBalanceCents: 0,
+      archived: false,
+      creditLimitCents: input.creditLimit ?? null,
+      statementDay: input.statementDay ?? null,
+      dueDay: input.dueDay ?? null,
+      aprPct: input.aprPct != null ? String(input.aprPct) : null,
+      minPaymentCents: input.minPayment ?? null,
+      last4: input.last4 ?? null,
+    })
+    .returning({ id: finAccounts.id, name: finAccounts.name });
+
+  return {
+    id: inserted.id,
+    name: inserted.name,
+    type: "credit_card",
+    creditLimit:
+      input.creditLimit != null
+        ? moneyPayload(input.creditLimit, input.currency)
+        : null,
+    dueDay: input.dueDay ?? null,
+    last4: input.last4 ?? null,
+  };
+}
+
+export async function finUpdateCard(input: FinUpdateCardInput) {
+  const [card] = await db
+    .select()
+    .from(finAccounts)
+    .where(
+      and(
+        ilike(finAccounts.name, input.name),
+        eq(finAccounts.type, "credit_card"),
+        eq(finAccounts.archived, false),
+      ),
+    )
+    .limit(1);
+  if (!card) {
+    throw new McpToolError(`Credit card "${input.name}" not found`);
+  }
+
+  const patch: Partial<typeof finAccounts.$inferInsert> = {};
+  if (input.newName) patch.name = input.newName;
+  if (input.creditLimit !== undefined) patch.creditLimitCents = input.creditLimit;
+  if (input.statementDay !== undefined) patch.statementDay = input.statementDay;
+  if (input.dueDay !== undefined) patch.dueDay = input.dueDay;
+  if (input.aprPct !== undefined) {
+    patch.aprPct = input.aprPct != null ? String(input.aprPct) : null;
+  }
+  if (input.minPayment !== undefined) patch.minPaymentCents = input.minPayment;
+  if (input.last4 !== undefined) patch.last4 = input.last4;
+
+  if (Object.keys(patch).length === 0) {
+    throw new McpToolError("No fields to update");
+  }
+
+  const [updated] = await db
+    .update(finAccounts)
+    .set(patch)
+    .where(eq(finAccounts.id, card.id))
+    .returning({
+      id: finAccounts.id,
+      name: finAccounts.name,
+      creditLimitCents: finAccounts.creditLimitCents,
+      dueDay: finAccounts.dueDay,
+      last4: finAccounts.last4,
+    });
+
+  return {
+    id: updated.id,
+    name: updated.name,
+    creditLimit:
+      updated.creditLimitCents != null
+        ? moneyPayload(updated.creditLimitCents)
+        : null,
+    dueDay: updated.dueDay,
+    last4: updated.last4,
   };
 }
 

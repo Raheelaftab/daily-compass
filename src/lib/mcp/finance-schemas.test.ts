@@ -129,3 +129,33 @@ describe("fin_list/add category, recurring, loan schemas", () => {
     }
   });
 });
+
+describe("fin card schemas", () => {
+  it("adds and updates cards with last4 only", async () => {
+    const { finAddCardSchema, finUpdateCardSchema } = await import(
+      "./finance-schemas"
+    );
+    const add = finAddCardSchema.safeParse({
+      name: "Amex",
+      creditLimit: "5000",
+      dueDay: 15,
+      last4: "1234",
+    });
+    expect(add.success).toBe(true);
+    if (add.success) {
+      expect(add.data.creditLimit).toBe(500_000);
+      expect(add.data.last4).toBe("1234");
+    }
+
+    expect(
+      finAddCardSchema.safeParse({ name: "Bad", last4: "12345" }).success,
+    ).toBe(false);
+
+    const update = finUpdateCardSchema.safeParse({
+      name: "Amex",
+      creditLimit: "6000",
+      dueDay: 20,
+    });
+    expect(update.success).toBe(true);
+  });
+});

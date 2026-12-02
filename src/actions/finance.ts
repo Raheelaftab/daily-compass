@@ -43,6 +43,7 @@ import {
   finLoanIdSchema,
   finRecurringIdSchema,
   importFinTransactionsSchema,
+  payCreditCardSchema,
   updateFinCategoryRuleSchema,
   updateFinCategorySchema,
   updateFinGoalSchema,
@@ -50,6 +51,7 @@ import {
   updateFinRecurringSchema,
   updateFinTransactionSchema,
 } from "@/lib/validators";
+import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 
 function revalidateMoneyPaths() {
   revalidatePath("/money");
@@ -140,10 +142,72 @@ export async function createFinTransaction(
       alerts = budgetAlerts.map((a) => a.message);
       await sendBudgetAlertsToTelegram(budgetAlerts);
     }
+    const cardAlerts = await checkAndSendCardUtilizationAlerts([
+      data.accountId,
+    ]);
+    if (cardAlerts.length > 0) {
+      alerts = [...(alerts ?? []), ...cardAlerts];
+    }
   }
 
   revalidateMoneyPaths();
   return ok(alerts ? { alerts } : undefined);
+}
+
+/** Pay a credit card via transfer from checking/savings (not an expense). */
+export async function payCreditCard(input: unknown): Promise<ActionResult> {
+  await requireSession();
+  const parsed = payCreditCardSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid payment");
+  }
+
+  const data = parsed.data;
+  if (data.cardAccountId === data.fromAccountId) {
+    return fail("Choose a different account to pay from");
+  }
+
+  const [card] = await db
+    .select({
+      id: finAccounts.id,
+      type: finAccounts.type,
+      archived: finAccounts.archived,
+    })
+    .from(finAccounts)
+    .where(eq(finAccounts.id, data.cardAccountId))
+    .limit(1);
+  if (!card || card.archived || card.type !== "credit_card") {
+    return fail("Credit card not found");
+  }
+
+  const from = await assertAccount(data.fromAccountId);
+  if (!from) return fail("From account not found");
+
+  const settings = await getOrCreateFinSettings();
+  const amountUsdCents = convertAmountToUsdCents(
+    data.amount,
+    data.currency,
+    settings.rates,
+  );
+  const rate = fxRateToUsd(data.currency, settings.rates);
+
+  await db.insert(finTransactions).values({
+    date: data.date,
+    kind: "transfer",
+    amountCents: data.amount,
+    currency: data.currency,
+    fxRateToUsd: String(rate),
+    amountUsdCents,
+    accountId: data.fromAccountId,
+    toAccountId: data.cardAccountId,
+    note: data.note ?? "Credit card payment",
+    source: "web",
+  });
+
+  await checkAndSendCardUtilizationAlerts([data.cardAccountId]);
+
+  revalidateMoneyPaths();
+  return ok();
 }
 
 export async function updateFinTransaction(

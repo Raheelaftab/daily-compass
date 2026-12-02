@@ -32,6 +32,10 @@ import {
 import type { FinGoalRow } from "@/lib/money/goal-queries";
 import type { FinLoanRow } from "@/lib/money/loan-queries";
 import {
+  listCreditCards,
+  type CreditCardsDashboard,
+} from "@/lib/money/card-queries";
+import {
   listCategoriesRecentFirst,
   listFinAccounts,
   type FinAccountOption,
@@ -48,6 +52,7 @@ export type MoneyDashboardData = {
     nonFixedLeftUsdCents: number;
     daysLeft: number;
   };
+  cards: CreditCardsDashboard;
   upcoming: FinRecurringRow[];
   loans: FinLoanRow[];
   goals: FinGoalRow[];
@@ -180,6 +185,7 @@ export async function getMoneyDashboard(
     spentUsdCents,
     categories,
     leftToSpend,
+    cards,
     upcoming,
     loans,
     goals,
@@ -192,6 +198,7 @@ export async function getMoneyDashboard(
     sumKindUsd("expense", from, to),
     categorySpendingForMonth(month),
     listLeftToSpend(month),
+    listCreditCards(),
     listUpcomingRecurring(14),
     listFinLoans({ activeOnly: true }),
     listFinGoals({ activeOnly: true }),
@@ -207,6 +214,7 @@ export async function getMoneyDashboard(
     categories,
     fixedVariable: computeFixedVariableSplit(categories),
     leftToSpend,
+    cards,
     upcoming,
     loans,
     goals,

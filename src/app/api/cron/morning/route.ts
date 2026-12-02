@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 
+import {
+  checkAndSendCardUtilizationAlerts,
+  listCardDueRemindersToSend,
+  markCardDueReminded,
+} from "@/lib/money/card-alerts";
 import { verifyCronBearer } from "@/lib/telegram/auth";
 import { sendTelegramMessage } from "@/lib/telegram/api";
 import { buildMorningDigest } from "@/lib/telegram/commands";
@@ -41,5 +46,22 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, remindersSent });
+  // Credit card due reminders (3 days before) + utilization catch-up
+  const cardReminders = await listCardDueRemindersToSend();
+  let cardRemindersSent = 0;
+  for (const reminder of cardReminders) {
+    const result = await sendTelegramMessage(settings.chatId, reminder.text);
+    if (result.ok) {
+      await markCardDueReminded(reminder.accountId, reminder.dueDate);
+      cardRemindersSent += 1;
+    }
+  }
+  const utilAlerts = await checkAndSendCardUtilizationAlerts();
+
+  return NextResponse.json({
+    ok: true,
+    remindersSent,
+    cardRemindersSent,
+    utilAlertsSent: utilAlerts.length,
+  });
 }

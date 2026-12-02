@@ -219,6 +219,15 @@ export const finAccounts = pgTable("fin_accounts", {
     .default(0),
   archived: boolean("archived").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  // Credit-card-only fields (null for other account types). Never store full PAN.
+  creditLimitCents: bigint("credit_limit_cents", { mode: "number" }),
+  statementDay: integer("statement_day"), // 1–31
+  dueDay: integer("due_day"), // 1–31
+  aprPct: numeric("apr_pct", { precision: 6, scale: 3 }),
+  minPaymentCents: bigint("min_payment_cents", { mode: "number" }),
+  last4: text("last4"), // optional last 4 digits only
+  lastDueRemindedFor: date("last_due_reminded_for"), // due date already reminded
+  utilAlertActive: boolean("util_alert_active").notNull().default(false),
 });
 
 export const finCategories = pgTable(

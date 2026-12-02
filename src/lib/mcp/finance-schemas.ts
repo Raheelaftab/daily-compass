@@ -112,6 +112,65 @@ export const finAddLoanSchema = z.object({
   plannedMonthlyPayment: optionalMoneyCents,
 });
 
+const optionalDayOfMonth = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const n = typeof value === "number" ? value : Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 31) {
+      ctx.addIssue({ code: "custom", message: "Day must be 1–31" });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+const optionalAprPct = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const n = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      ctx.addIssue({ code: "custom", message: "Invalid APR" });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+const optionalLast4 = z
+  .union([
+    z.literal(""),
+    z.string().regex(/^\d{4}$/, "last4 must be exactly 4 digits"),
+    z.null(),
+  ])
+  .optional()
+  .transform((value) => (value === "" || value == null ? null : value));
+
+export const finListCardsSchema = z.object({});
+
+export const finAddCardSchema = z.object({
+  name: z.string().trim().min(1, "name is required").max(120),
+  creditLimit: optionalMoneyCents,
+  statementDay: optionalDayOfMonth,
+  dueDay: optionalDayOfMonth,
+  aprPct: optionalAprPct,
+  minPayment: optionalMoneyCents,
+  last4: optionalLast4,
+  currency: moneyCurrencySchema.default("USD"),
+});
+
+export const finUpdateCardSchema = z.object({
+  name: z.string().trim().min(1, "name is required").max(120),
+  newName: z.string().trim().min(1).max(120).optional(),
+  creditLimit: optionalMoneyCents,
+  statementDay: optionalDayOfMonth,
+  dueDay: optionalDayOfMonth,
+  aprPct: optionalAprPct,
+  minPayment: optionalMoneyCents,
+  last4: optionalLast4,
+});
+
 export type FinMonthSummaryInput = z.infer<typeof finMonthSummarySchema>;
 export type FinListTransactionsInput = z.infer<typeof finListTransactionsSchema>;
 export type FinAddTransactionInput = z.infer<typeof finAddTransactionSchema>;
@@ -122,3 +181,5 @@ export type FinListCategoriesInput = z.infer<typeof finListCategoriesSchema>;
 export type FinAddCategoryInput = z.infer<typeof finAddCategorySchema>;
 export type FinAddRecurringInput = z.infer<typeof finAddRecurringSchema>;
 export type FinAddLoanInput = z.infer<typeof finAddLoanSchema>;
+export type FinAddCardInput = z.infer<typeof finAddCardSchema>;
+export type FinUpdateCardInput = z.infer<typeof finUpdateCardSchema>;

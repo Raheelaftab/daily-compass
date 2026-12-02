@@ -21,6 +21,7 @@ import {
   listLeftToSpend,
   sendBudgetAlertsToTelegram,
 } from "@/lib/money/budget-alerts";
+import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { formatMoney } from "@/lib/money/format";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
@@ -140,6 +141,7 @@ async function insertMoneyTx(input: {
   if (input.kind === "expense") {
     const alerts = await checkBudgetAlertsForCategory(input.categoryId);
     await sendBudgetAlertsToTelegram(alerts);
+    await checkAndSendCardUtilizationAlerts([input.accountId]);
   }
 }
 

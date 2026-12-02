@@ -1,11 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 
 import {
+  finAddCardSchema,
   finAddCategorySchema,
   finAddLoanPaymentSchema,
   finAddLoanSchema,
   finAddRecurringSchema,
   finAddTransactionSchema,
+  finListCardsSchema,
   finListCategoriesSchema,
   finListGoalsSchema,
   finListLoansSchema,
@@ -13,6 +15,7 @@ import {
   finListTransactionsSchema,
   finMonthSummarySchema,
   finSetBudgetSchema,
+  finUpdateCardSchema,
 } from "./finance-schemas";
 import * as financeService from "./finance-service";
 import { isMcpFinanceEnabled } from "./finance-service";
@@ -308,5 +311,38 @@ function registerFinanceTools(server: McpServer): void {
       inputSchema: finAddLoanSchema,
     },
     async (args) => runTool(() => financeService.finAddLoan(args)),
+  );
+
+  server.registerTool(
+    "fin_list_cards",
+    {
+      title: "List credit cards",
+      description:
+        "Credit cards with balance owed, limit, available credit, and utilization %.",
+      inputSchema: finListCardsSchema,
+    },
+    async () => runTool(() => financeService.finListCards()),
+  );
+
+  server.registerTool(
+    "fin_add_card",
+    {
+      title: "Add credit card",
+      description:
+        "Create a credit_card account. Optional creditLimit, statementDay, dueDay, aprPct, minPayment, last4 (4 digits only).",
+      inputSchema: finAddCardSchema,
+    },
+    async (args) => runTool(() => financeService.finAddCard(args)),
+  );
+
+  server.registerTool(
+    "fin_update_card",
+    {
+      title: "Update credit card",
+      description:
+        "Update a credit card by name. Optional newName, creditLimit, statementDay, dueDay, aprPct, minPayment, last4.",
+      inputSchema: finUpdateCardSchema,
+    },
+    async (args) => runTool(() => financeService.finUpdateCard(args)),
   );
 }

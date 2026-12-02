@@ -71,6 +71,13 @@
       "when": 1796254300000,
       "tag": "0009_session8b_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796253155944,
+      "tag": "0010_session9_credit_cards",
+      "breakpoints": true
     }
   ]
 }
