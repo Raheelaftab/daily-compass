@@ -11,6 +11,14 @@ import { countTop3ForToday, getTodayData, getWeekStats } from "@/lib/queries";
 import { spawnNextRecurringTask } from "@/lib/recurrence-spawn";
 import { verifyPairCode } from "@/lib/telegram/auth";
 import {
+  buildMoneyDigestLine,
+  cmdBills,
+  cmdEarned,
+  cmdMoneySummary,
+  cmdSpent,
+  type TelegramReply,
+} from "@/lib/telegram/money-ops";
+import {
   parseAddArgs,
   parseCommandLine,
   parseLogArgs,
@@ -21,6 +29,8 @@ import {
   setTelegramChatId,
 } from "@/lib/telegram/settings";
 import { startTimerRun, stopRunningTimer } from "@/lib/timer-ops";
+
+export type { TelegramReply };
 
 const HELP_TEXT = [
   "Commands:",
@@ -33,6 +43,10 @@ const HELP_TEXT = [
   "/stop",
   "/week",
   "/prayers — today's prayer times and status",
+  "/spent <amount> <category> [note] — e.g. /spent 25 groceries",
+  "/earned <amount> <category> [note]",
+  "/money — this month income, spent, net",
+  "/bills — recurring due in 7 days",
   "/help",
 ].join("\n");
 
@@ -52,7 +66,7 @@ async function findAreaBySlug(slug: string) {
 export async function handleTelegramText(
   chatId: string,
   text: string,
-): Promise<string | null> {
+): Promise<TelegramReply | null> {
   const parsed = parseCommandLine(text);
   if (!parsed) {
     return "Send /help for commands.";
@@ -100,6 +114,14 @@ export async function handleTelegramText(
       return await cmdWeek();
     case "prayers":
       return await cmdPrayers();
+    case "spent":
+      return await cmdSpent(parsed.args);
+    case "earned":
+      return await cmdEarned(parsed.args);
+    case "money":
+      return await cmdMoneySummary();
+    case "bills":
+      return await cmdBills();
     default:
       return "Unknown command. Send /help.";
   }
@@ -359,6 +381,7 @@ export async function buildMorningDigest(): Promise<string> {
     (t) => t.dueDate != null && t.dueDate < data.today,
   );
   lines.push(`Overdue: ${overdue.length}`);
+  lines.push(await buildMoneyDigestLine());
   return lines.join("\n");
 }
 

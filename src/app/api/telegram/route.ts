@@ -8,6 +8,7 @@ import {
   sendTelegramMessage,
 } from "@/lib/telegram/api";
 import { handleTelegramText } from "@/lib/telegram/commands";
+import { handleMoneyCallback } from "@/lib/telegram/money-ops";
 import { getOrCreateTelegramSettings } from "@/lib/telegram/settings";
 
 type TelegramUpdate = {
@@ -53,7 +54,13 @@ export async function POST(request: Request) {
 
     const reply = await handleTelegramText(String(chatId), text);
     if (reply) {
-      await sendTelegramMessage(String(chatId), reply);
+      if (typeof reply === "string") {
+        await sendTelegramMessage(String(chatId), reply);
+      } else {
+        await sendTelegramMessage(String(chatId), reply.text, {
+          replyMarkup: reply.replyMarkup,
+        });
+      }
     }
   } catch {
     // Acknowledge to Telegram so it does not retry endlessly.
@@ -80,6 +87,20 @@ async function handleCallback(
     settings.chatId !== String(chatId)
   ) {
     await answerCallbackQuery(callbackId, "Not authorized");
+    return;
+  }
+
+  // Finance callbacks (owner chat already validated; payload must reference a real id)
+  if (data.startsWith("f:")) {
+    const moneyResult = await handleMoneyCallback(data);
+    if (!moneyResult) {
+      await answerCallbackQuery(callbackId, "Unknown button");
+      return;
+    }
+    await answerCallbackQuery(callbackId, moneyResult.answerText);
+    if (moneyResult.ok && messageId != null) {
+      await editTelegramMessage(String(chatId), messageId, moneyResult.editText);
+    }
     return;
   }
 
