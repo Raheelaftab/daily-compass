@@ -14,6 +14,11 @@ import {
 } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { requireSession } from "@/lib/auth";
+import {
+  checkBudgetAlertsForCategories,
+  checkBudgetAlertsForCategory,
+  sendBudgetAlertsToTelegram,
+} from "@/lib/money/budget-alerts";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -121,8 +126,17 @@ export async function createFinTransaction(
     source: "web",
   });
 
+  let alerts: string[] | undefined;
+  if (data.kind === "expense") {
+    const budgetAlerts = await checkBudgetAlertsForCategory(data.categoryId);
+    if (budgetAlerts.length > 0) {
+      alerts = budgetAlerts.map((a) => a.message);
+      await sendBudgetAlertsToTelegram(budgetAlerts);
+    }
+  }
+
   revalidateMoneyPaths();
-  return ok();
+  return ok(alerts ? { alerts } : undefined);
 }
 
 export async function updateFinTransaction(
@@ -394,8 +408,17 @@ export async function markFinRecurringPaid(
     .set({ nextDate })
     .where(eq(finRecurring.id, item.id));
 
+  let alerts: string[] | undefined;
+  if (item.kind === "expense" && item.categoryId != null) {
+    const budgetAlerts = await checkBudgetAlertsForCategory(item.categoryId);
+    if (budgetAlerts.length > 0) {
+      alerts = budgetAlerts.map((a) => a.message);
+      await sendBudgetAlertsToTelegram(budgetAlerts);
+    }
+  }
+
   revalidateMoneyPaths();
-  return ok();
+  return ok(alerts ? { alerts } : undefined);
 }
 
 /** Skip: advance nextDate without creating a transaction. */
@@ -710,7 +733,7 @@ export async function toggleFinGoalActive(
 }
 
 export type ImportFinTransactionsResult =
-  | { ok: true; imported: number; skipped: number }
+  | { ok: true; imported: number; skipped: number; alerts?: string[] }
   | { ok: false; error: string };
 
 /** Return which import hashes already exist (for preview greying). */
@@ -816,6 +839,23 @@ export async function importFinTransactions(
     await db.insert(finTransactions).values(toInsert);
   }
 
+  const expenseCategoryIds = toInsert
+    .filter((row) => row.kind === "expense" && row.categoryId != null)
+    .map((row) => row.categoryId as number);
+  const budgetAlerts =
+    await checkBudgetAlertsForCategories(expenseCategoryIds);
+  if (budgetAlerts.length > 0) {
+    await sendBudgetAlertsToTelegram(budgetAlerts);
+  }
+
   revalidateMoneyPaths();
-  return { ok: true, imported: toInsert.length, skipped };
+  return {
+    ok: true,
+    imported: toInsert.length,
+    skipped,
+    alerts:
+      budgetAlerts.length > 0
+        ? budgetAlerts.map((a) => a.message)
+        : undefined,
+  };
 }

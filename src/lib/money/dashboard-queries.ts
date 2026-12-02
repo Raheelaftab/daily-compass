@@ -19,6 +19,10 @@ import {
   type MonthKpis,
   type TrendPoint,
 } from "@/lib/money/dashboard";
+import {
+  listLeftToSpend,
+  type LeftToSpendRow,
+} from "@/lib/money/budget-alerts";
 import { listFinGoals } from "@/lib/money/goal-queries";
 import { listFinLoans } from "@/lib/money/loan-queries";
 import {
@@ -39,6 +43,11 @@ export type MoneyDashboardData = {
   kpis: MonthKpis;
   categories: CategorySpendRow[];
   fixedVariable: FixedVariableSplit;
+  leftToSpend: {
+    rows: LeftToSpendRow[];
+    nonFixedLeftUsdCents: number;
+    daysLeft: number;
+  };
   upcoming: FinRecurringRow[];
   loans: FinLoanRow[];
   goals: FinGoalRow[];
@@ -170,6 +179,7 @@ export async function getMoneyDashboard(
     incomeUsdCents,
     spentUsdCents,
     categories,
+    leftToSpend,
     upcoming,
     loans,
     goals,
@@ -181,6 +191,7 @@ export async function getMoneyDashboard(
     sumKindUsd("income", from, to),
     sumKindUsd("expense", from, to),
     categorySpendingForMonth(month),
+    listLeftToSpend(month),
     listUpcomingRecurring(14),
     listFinLoans({ activeOnly: true }),
     listFinGoals({ activeOnly: true }),
@@ -195,6 +206,7 @@ export async function getMoneyDashboard(
     kpis: computeMonthKpis(incomeUsdCents, spentUsdCents),
     categories,
     fixedVariable: computeFixedVariableSplit(categories),
+    leftToSpend,
     upcoming,
     loans,
     goals,

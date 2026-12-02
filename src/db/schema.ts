@@ -332,3 +332,27 @@ export const finCategoryRules = pgTable("fin_category_rules", {
     .notNull()
     .references(() => finCategories.id),
 });
+
+/**
+ * Tracks which budget thresholds (80 / 100) were already alerted
+ * for a category in a given YYYY-MM month.
+ */
+export const finBudgetAlerts = pgTable(
+  "fin_budget_alerts",
+  {
+    id: serial("id").primaryKey(),
+    categoryId: integer("category_id")
+      .notNull()
+      .references(() => finCategories.id),
+    month: text("month").notNull(), // YYYY-MM
+    threshold: integer("threshold").notNull(), // 80 | 100
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("fin_budget_alerts_cat_month_threshold_unique").on(
+      t.categoryId,
+      t.month,
+      t.threshold,
+    ),
+  ],
+);

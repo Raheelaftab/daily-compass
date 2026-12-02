@@ -1,8 +1,11 @@
 export type ActionResult =
-  | { ok: true }
+  | { ok: true; alerts?: string[] }
   | { ok: false; error: string };
 
-export function ok(): ActionResult {
+export function ok(extra?: { alerts?: string[] }): ActionResult {
+  if (extra?.alerts && extra.alerts.length > 0) {
+    return { ok: true, alerts: extra.alerts };
+  }
   return { ok: true };
 }
 

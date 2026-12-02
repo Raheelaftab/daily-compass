@@ -124,6 +124,11 @@ function QuickAddForm({
         return;
       }
       toast.success(kind === "expense" ? "Expense logged" : "Income logged");
+      if (result.alerts) {
+        for (const alert of result.alerts) {
+          toast.warning(alert, { duration: 8000 });
+        }
+      }
       onOpenChange(false);
     });
   }

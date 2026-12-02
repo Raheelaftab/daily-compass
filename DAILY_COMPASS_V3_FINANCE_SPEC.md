@@ -130,8 +130,8 @@ Derived values (compute in queries, do not store):
 ### Seed (only if tables empty)
 - Accounts: Cash, Checking, Credit card, Savings.
 - Income categories: Salary, Pangea, Rinoviy, Other income.
-- Expense categories (fixed): Rent, Utilities, Phone & internet, Car payment, Car insurance, Subscriptions, Loan repayment, Family support (sent home).
-- Expense categories (variable): Groceries, Eating out, Gas, Shopping, Health, Entertainment, Travel, Gifts, Other.
+- Expense categories (fixed): Rent, Utilities, Internet, Mobile, University fee, Car payment, Car insurance, Subscriptions, Loan repayment, Family support (sent home).
+- Expense categories (variable): Groceries, Eating out, Gas, Shopping, Health, Entertainment, Travel, Gifts, Pocket money, Other.
 - No budgets, loans, goals or transactions seeded. The user enters real numbers in the UI.
 
 Generate the migration with drizzle-kit and apply it.
@@ -222,6 +222,10 @@ Gate all finance tools behind env `MCP_FINANCE_ENABLED=true` (if false, tools ar
 - `fin_add_loan_payment({ loanName, amount, date?, note? })`
 - `fin_list_goals()` with progress.
 - `fin_set_budget({ categoryName, monthlyBudget })`
+- `fin_list_categories({ kind?, includeArchived? })`
+- `fin_add_category({ name, kind, costType? })`
+- `fin_add_recurring({ name, type, amount, cycle, nextDate, categoryName, accountName? })`
+- `fin_add_loan({ name, lender, principal, currency, startDate, plannedMonthlyPayment })`
 
 No delete tools. Validate with Zod. Return amounts as both cents and formatted strings.
 
@@ -249,5 +253,12 @@ Commands from §5, reminder logic inside the existing morning cron, callback but
 
 **Session 7 — MCP finance tools**
 §7 behind `MCP_FINANCE_ENABLED`. Tests for each tool's validation. Update README with new env var.
+
+**Session 8 — Budget alerts + fixed bills**
+- [x] Migration: rename "Phone & internet" → "Internet"; add Mobile (fixed), University fee (fixed), Pocket money (variable); `fin_budget_alerts` (once per category/month/threshold).
+- [x] After expense add (web / Telegram / MCP; CSV one summary): 80% and 100% Telegram alerts + web toasts.
+- [x] Dashboard "Left to spend" card + non-fixed total; Telegram `/budget`; morning digest ≥ 80%.
+- [x] MCP: `fin_list_categories`, `fin_add_category`, `fin_add_recurring`, `fin_add_loan` (no deletes).
+- [x] Tests, lint, build, commit, push to `master` (no force).
 
 After Session 7: full test run, build, commit, push to `master` (no force push).

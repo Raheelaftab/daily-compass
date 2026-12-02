@@ -334,6 +334,9 @@ export function CsvImportPanel({
       toast.success(
         `Imported ${result.imported}, skipped ${result.skipped} duplicates`,
       );
+      if (result.alerts && result.alerts.length > 0) {
+        toast.warning(result.alerts.join("\n"), { duration: 10_000 });
+      }
       setPreview([]);
       setRawRows([]);
       setHeaders([]);

@@ -57,6 +57,13 @@
       "when": 1796182599318,
       "tag": "0007_massive_microbe",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796250606427,
+      "tag": "0008_premium_taskmaster",
+      "breakpoints": true
     }
   ]
 }

@@ -11,8 +11,9 @@ import { countTop3ForToday, getTodayData, getWeekStats } from "@/lib/queries";
 import { spawnNextRecurringTask } from "@/lib/recurrence-spawn";
 import { verifyPairCode } from "@/lib/telegram/auth";
 import {
-  buildMoneyDigestLine,
+  buildMoneyDigestLines,
   cmdBills,
+  cmdBudget,
   cmdEarned,
   cmdMoneySummary,
   cmdSpent,
@@ -46,6 +47,7 @@ const HELP_TEXT = [
   "/spent <amount> <category> [note] — e.g. /spent 25 groceries",
   "/earned <amount> <category> [note]",
   "/money — this month income, spent, net",
+  "/budget — category spent / budget / left",
   "/bills — recurring due in 7 days",
   "/help",
 ].join("\n");
@@ -120,6 +122,8 @@ export async function handleTelegramText(
       return await cmdEarned(parsed.args);
     case "money":
       return await cmdMoneySummary();
+    case "budget":
+      return await cmdBudget();
     case "bills":
       return await cmdBills();
     default:
@@ -381,7 +385,7 @@ export async function buildMorningDigest(): Promise<string> {
     (t) => t.dueDate != null && t.dueDate < data.today,
   );
   lines.push(`Overdue: ${overdue.length}`);
-  lines.push(await buildMoneyDigestLine());
+  lines.push(...(await buildMoneyDigestLines()));
   return lines.join("\n");
 }
 

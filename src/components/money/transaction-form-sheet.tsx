@@ -143,6 +143,11 @@ function TransactionForm({
         return;
       }
       toast.success(isEdit ? "Transaction updated" : "Transaction added");
+      if (result.alerts) {
+        for (const alert of result.alerts) {
+          toast.warning(alert, { duration: 8000 });
+        }
+      }
       onOpenChange(false);
     });
   }

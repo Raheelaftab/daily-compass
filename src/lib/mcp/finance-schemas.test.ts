@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  finAddCategorySchema,
   finAddLoanPaymentSchema,
+  finAddLoanSchema,
+  finAddRecurringSchema,
   finAddTransactionSchema,
+  finListCategoriesSchema,
   finListRecurringSchema,
   finListTransactionsSchema,
   finMonthSummarySchema,
@@ -82,5 +86,46 @@ describe("fin_list_recurring / loan payment / budget schemas", () => {
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) expect(parsed.data.monthlyBudget).toBe(40000);
+  });
+});
+
+describe("fin_list/add category, recurring, loan schemas", () => {
+  it("lists categories with defaults", () => {
+    expect(finListCategoriesSchema.parse({}).kind).toBe("all");
+  });
+
+  it("adds category and recurring payloads", () => {
+    expect(
+      finAddCategorySchema.safeParse({
+        name: "Mobile",
+        kind: "expense",
+        costType: "fixed",
+      }).success,
+    ).toBe(true);
+
+    const recurring = finAddRecurringSchema.safeParse({
+      name: "Netflix",
+      type: "subscription",
+      amount: "15.49",
+      cycle: "monthly",
+      nextDate: "2026-12-03",
+      categoryName: "Subscriptions",
+    });
+    expect(recurring.success).toBe(true);
+    if (recurring.success) expect(recurring.data.amount).toBe(1549);
+  });
+
+  it("adds loan payloads", () => {
+    const loan = finAddLoanSchema.safeParse({
+      name: "Car loan",
+      lender: "Bank",
+      principal: "12000",
+      plannedMonthlyPayment: "350",
+    });
+    expect(loan.success).toBe(true);
+    if (loan.success) {
+      expect(loan.data.principal).toBe(1_200_000);
+      expect(loan.data.plannedMonthlyPayment).toBe(35000);
+    }
   });
 });

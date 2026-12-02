@@ -103,6 +103,55 @@ export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
 
       <Card>
         <CardHeader>
+          <CardTitle>Left to spend</CardTitle>
+          <CardDescription>
+            You can still spend{" "}
+            {formatMoney(data.leftToSpend.nonFixedLeftUsdCents)} this month on
+            non-fixed things
+            {data.leftToSpend.daysLeft > 0
+              ? ` · ${data.leftToSpend.daysLeft} day${data.leftToSpend.daysLeft === 1 ? "" : "s"} left`
+              : ""}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {data.leftToSpend.rows.length === 0 ? (
+            <EmptyState className="border-0 py-4">
+              Set category budgets to track what&apos;s left
+            </EmptyState>
+          ) : (
+            <ul className="space-y-3">
+              {data.leftToSpend.rows.map((row) => (
+                <li key={row.categoryId} className="space-y-1">
+                  <div className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className="font-medium">{row.name}</span>
+                    <span
+                      className={
+                        row.overBudget
+                          ? "tabular-nums text-red-600 dark:text-red-400"
+                          : "tabular-nums text-muted-foreground"
+                      }
+                    >
+                      {row.overBudget
+                        ? `Over ${formatMoney(Math.abs(row.leftUsdCents))}`
+                        : `${formatMoney(Math.max(0, row.leftUsdCents))} left`}
+                      {!row.overBudget && row.dailyAllowanceUsdCents != null
+                        ? ` · ${formatMoney(row.dailyAllowanceUsdCents)}/day`
+                        : ""}
+                    </span>
+                  </div>
+                  <ProgressBar
+                    percent={row.percent}
+                    tone="budget"
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Spending by category</CardTitle>
           <CardDescription>Spent vs budget this month</CardDescription>
         </CardHeader>
@@ -239,6 +288,11 @@ export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
                           return;
                         }
                         toast.success("Marked paid");
+                        if (result.alerts) {
+                          for (const alert of result.alerts) {
+                            toast.warning(alert, { duration: 10_000 });
+                          }
+                        }
                       });
                     }}
                   >

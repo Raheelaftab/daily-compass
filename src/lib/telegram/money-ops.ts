@@ -15,6 +15,12 @@ import {
   monthStart,
   todayStr,
 } from "@/lib/dates";
+import {
+  checkBudgetAlertsForCategory,
+  listBudgetWarningLines,
+  listLeftToSpend,
+  sendBudgetAlertsToTelegram,
+} from "@/lib/money/budget-alerts";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { formatMoney } from "@/lib/money/format";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
@@ -130,6 +136,11 @@ async function insertMoneyTx(input: {
     note: input.note,
     source: input.source ?? "telegram",
   });
+
+  if (input.kind === "expense") {
+    const alerts = await checkBudgetAlertsForCategory(input.categoryId);
+    await sendBudgetAlertsToTelegram(alerts);
+  }
 }
 
 function categoryPickKeyboard(
@@ -415,8 +426,8 @@ export async function cmdBills(): Promise<string> {
   return lines.join("\n");
 }
 
-/** Extra morning-digest money line. */
-export async function buildMoneyDigestLine(): Promise<string> {
+/** Extra morning-digest money lines (spend summary + budgets ≥ 80%). */
+export async function buildMoneyDigestLines(): Promise<string[]> {
   const today = todayStr();
   const yesterday = addDays(today, -1);
   const month = currentMonthKey();
@@ -467,7 +478,37 @@ export async function buildMoneyDigestLine(): Promise<string> {
   const budgetPart =
     z > 0 ? `${formatMoney(m)} of ${formatMoney(z)} budget` : formatMoney(m);
 
-  return `💸 Yesterday: spent ${formatMoney(y)} · Month: ${budgetPart}`;
+  const lines = [
+    `💸 Yesterday: spent ${formatMoney(y)} · Month: ${budgetPart}`,
+  ];
+  const warnings = await listBudgetWarningLines(month);
+  if (warnings.length > 0) {
+    lines.push("Budgets ≥ 80%:");
+    lines.push(...warnings.map((w) => `• ${w}`));
+  }
+  return lines;
+}
+
+/** Telegram /budget — spent / budget / left for each budgeted category. */
+export async function cmdBudget(): Promise<string> {
+  const { rows, nonFixedLeftUsdCents, daysLeft } = await listLeftToSpend();
+  if (rows.length === 0) {
+    return "No category budgets set yet.";
+  }
+
+  const lines = [`Budget (${daysLeft} day${daysLeft === 1 ? "" : "s"} left):`];
+  for (const row of rows) {
+    const leftLabel = row.overBudget
+      ? `over ${formatMoney(Math.abs(row.leftUsdCents))}`
+      : `${formatMoney(Math.max(0, row.leftUsdCents))} left`;
+    lines.push(
+      `• ${row.name}: ${formatMoney(row.spentUsdCents)} / ${formatMoney(row.budgetUsdCents)} · ${leftLabel}`,
+    );
+  }
+  lines.push(
+    `Non-fixed left: ${formatMoney(nonFixedLeftUsdCents)}`,
+  );
+  return lines.join("\n");
 }
 
 export type BillReminderMessage = {
@@ -694,6 +735,10 @@ export async function handleMoneyCallback(
         note: item.name,
         source: "recurring",
       });
+      if (item.kind === "expense" && item.categoryId != null) {
+        const alerts = await checkBudgetAlertsForCategory(item.categoryId);
+        await sendBudgetAlertsToTelegram(alerts);
+      }
     }
 
     await db

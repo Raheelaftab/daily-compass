@@ -59,7 +59,9 @@ export function RecurringView({
 
   function runAction(
     label: string,
-    action: () => Promise<{ ok: true } | { ok: false; error: string }>,
+    action: () => Promise<
+      { ok: true; alerts?: string[] } | { ok: false; error: string }
+    >,
   ) {
     startTransition(async () => {
       const result = await action();
@@ -68,6 +70,11 @@ export function RecurringView({
         return;
       }
       toast.success(label);
+      if (result.alerts) {
+        for (const alert of result.alerts) {
+          toast.warning(alert, { duration: 10_000 });
+        }
+      }
     });
   }
 

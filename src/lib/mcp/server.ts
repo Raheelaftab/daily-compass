@@ -1,8 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 
 import {
+  finAddCategorySchema,
   finAddLoanPaymentSchema,
+  finAddLoanSchema,
+  finAddRecurringSchema,
   finAddTransactionSchema,
+  finListCategoriesSchema,
   finListGoalsSchema,
   finListLoansSchema,
   finListRecurringSchema,
@@ -260,5 +264,49 @@ function registerFinanceTools(server: McpServer): void {
       inputSchema: finSetBudgetSchema,
     },
     async (args) => runTool(() => financeService.finSetBudget(args)),
+  );
+
+  server.registerTool(
+    "fin_list_categories",
+    {
+      title: "List finance categories",
+      description:
+        "List categories with kind, costType, and budget. Optional kind and includeArchived.",
+      inputSchema: finListCategoriesSchema,
+    },
+    async (args) => runTool(() => financeService.finListCategories(args)),
+  );
+
+  server.registerTool(
+    "fin_add_category",
+    {
+      title: "Add finance category",
+      description:
+        "Create a category. Expense may include costType (fixed|variable) and monthlyBudget.",
+      inputSchema: finAddCategorySchema,
+    },
+    async (args) => runTool(() => financeService.finAddCategory(args)),
+  );
+
+  server.registerTool(
+    "fin_add_recurring",
+    {
+      title: "Add recurring item",
+      description:
+        "Create subscription/bill/income recurring item. Requires name, type, amount, cycle, nextDate. Optional categoryName.",
+      inputSchema: finAddRecurringSchema,
+    },
+    async (args) => runTool(() => financeService.finAddRecurring(args)),
+  );
+
+  server.registerTool(
+    "fin_add_loan",
+    {
+      title: "Add loan",
+      description:
+        "Create a loan. Requires name and principal. Optional lender, currency, startDate, plannedMonthlyPayment.",
+      inputSchema: finAddLoanSchema,
+    },
+    async (args) => runTool(() => financeService.finAddLoan(args)),
   );
 }
