@@ -1,6 +1,18 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 
 import {
+  finAddLoanPaymentSchema,
+  finAddTransactionSchema,
+  finListGoalsSchema,
+  finListLoansSchema,
+  finListRecurringSchema,
+  finListTransactionsSchema,
+  finMonthSummarySchema,
+  finSetBudgetSchema,
+} from "./finance-schemas";
+import * as financeService from "./finance-service";
+import { isMcpFinanceEnabled } from "./finance-service";
+import {
   createTaskMcpSchema,
   getWeekSummarySchema,
   listAreasSchema,
@@ -156,5 +168,97 @@ export function registerDailyCompassTools(server: McpServer): void {
       inputSchema: stopTimerMcpSchema,
     },
     async (args) => runTool(() => service.stopTimer(args)),
+  );
+
+  if (isMcpFinanceEnabled()) {
+    registerFinanceTools(server);
+  }
+}
+
+function registerFinanceTools(server: McpServer): void {
+  server.registerTool(
+    "fin_month_summary",
+    {
+      title: "Finance month summary",
+      description:
+        "Income, spent, net, savings rate, category budgets, fixed vs variable, vs previous month. Optional month YYYY-MM.",
+      inputSchema: finMonthSummarySchema,
+    },
+    async (args) => runTool(() => financeService.finMonthSummary(args)),
+  );
+
+  server.registerTool(
+    "fin_list_transactions",
+    {
+      title: "List finance transactions",
+      description:
+        "List income/expense transactions. Optional from/to (YYYY-MM-DD), categoryName, kind, limit ≤ 200.",
+      inputSchema: finListTransactionsSchema,
+    },
+    async (args) => runTool(() => financeService.finListTransactions(args)),
+  );
+
+  server.registerTool(
+    "fin_add_transaction",
+    {
+      title: "Add finance transaction",
+      description:
+        "Add income or expense (source mcp). Requires kind, amount, categoryName. Optional date, currency, accountName, note.",
+      inputSchema: finAddTransactionSchema,
+    },
+    async (args) => runTool(() => financeService.finAddTransaction(args)),
+  );
+
+  server.registerTool(
+    "fin_list_recurring",
+    {
+      title: "List recurring items",
+      description:
+        "List subscriptions/bills/income with monthly-equivalent cost. Optional activeOnly (default true).",
+      inputSchema: finListRecurringSchema,
+    },
+    async (args) => runTool(() => financeService.finListRecurring(args)),
+  );
+
+  server.registerTool(
+    "fin_list_loans",
+    {
+      title: "List loans",
+      description: "Active loans with remaining balance, paid %, projected payoff.",
+      inputSchema: finListLoansSchema,
+    },
+    async () => runTool(() => financeService.finListLoans()),
+  );
+
+  server.registerTool(
+    "fin_add_loan_payment",
+    {
+      title: "Add loan payment",
+      description:
+        "Record a loan_payment by loanName. Optional date and note. Uses first checking account.",
+      inputSchema: finAddLoanPaymentSchema,
+    },
+    async (args) => runTool(() => financeService.finAddLoanPayment(args)),
+  );
+
+  server.registerTool(
+    "fin_list_goals",
+    {
+      title: "List savings goals",
+      description: "Active goals with contributed amount and progress percent.",
+      inputSchema: finListGoalsSchema,
+    },
+    async () => runTool(() => financeService.finListGoals()),
+  );
+
+  server.registerTool(
+    "fin_set_budget",
+    {
+      title: "Set category budget",
+      description:
+        "Set monthlyBudget (dollars) on an expense category by name. No delete tools.",
+      inputSchema: finSetBudgetSchema,
+    },
+    async (args) => runTool(() => financeService.finSetBudget(args)),
   );
 }

@@ -1,0 +1,442 @@
+import { and, asc, desc, eq, gte, ilike, inArray, lte } from "drizzle-orm";
+
+import { db } from "@/db";
+import {
+  finAccounts,
+  finCategories,
+  finLoans,
+  finTransactions,
+} from "@/db/schema";
+import {
+  addMonths,
+  currentMonthKey,
+  isMonthKey,
+  monthEnd,
+  monthStart,
+  todayStr,
+} from "@/lib/dates";
+import {
+  computeFixedVariableSplit,
+  computeMonthKpis,
+} from "@/lib/money/dashboard";
+import { formatMoney } from "@/lib/money/format";
+import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
+import { listFinGoals } from "@/lib/money/goal-queries";
+import { listFinLoans } from "@/lib/money/loan-queries";
+import { getOrCreateFinSettings } from "@/lib/money/queries";
+import { listFinRecurring } from "@/lib/money/recurring-queries";
+import { McpToolError } from "@/lib/mcp/service";
+
+import type {
+  FinAddLoanPaymentInput,
+  FinAddTransactionInput,
+  FinListRecurringInput,
+  FinListTransactionsInput,
+  FinMonthSummaryInput,
+  FinSetBudgetInput,
+} from "./finance-schemas";
+
+function moneyPayload(cents: number, currency = "USD") {
+  return {
+    cents,
+    formatted: formatMoney(cents, currency),
+  };
+}
+
+async function sumKind(
+  kind: "income" | "expense",
+  from: string,
+  to: string,
+): Promise<number> {
+  const rows = await db
+    .select({
+      amountUsdCents: finTransactions.amountUsdCents,
+    })
+    .from(finTransactions)
+    .where(
+      and(
+        eq(finTransactions.kind, kind),
+        gte(finTransactions.date, from),
+        lte(finTransactions.date, to),
+      ),
+    );
+  return rows.reduce((sum, row) => sum + row.amountUsdCents, 0);
+}
+
+export async function finMonthSummary(input: FinMonthSummaryInput) {
+  const month =
+    input.month && isMonthKey(input.month) ? input.month : currentMonthKey();
+  const from = monthStart(month);
+  const to = monthEnd(month);
+  const prevMonth = addMonths(month, -1);
+  const prevFrom = monthStart(prevMonth);
+  const prevTo = monthEnd(prevMonth);
+
+  const [income, spent, prevIncome, prevSpent] = await Promise.all([
+    sumKind("income", from, to),
+    sumKind("expense", from, to),
+    sumKind("income", prevFrom, prevTo),
+    sumKind("expense", prevFrom, prevTo),
+  ]);
+
+  const kpis = computeMonthKpis(income, spent);
+  const prevKpis = computeMonthKpis(prevIncome, prevSpent);
+
+  const categories = await db
+    .select({
+      id: finCategories.id,
+      name: finCategories.name,
+      costType: finCategories.costType,
+      budget: finCategories.monthlyBudgetCents,
+    })
+    .from(finCategories)
+    .where(
+      and(eq(finCategories.kind, "expense"), eq(finCategories.archived, false)),
+    );
+
+  const spentRows = await db
+    .select({
+      categoryId: finTransactions.categoryId,
+      amountUsdCents: finTransactions.amountUsdCents,
+    })
+    .from(finTransactions)
+    .where(
+      and(
+        eq(finTransactions.kind, "expense"),
+        gte(finTransactions.date, from),
+        lte(finTransactions.date, to),
+      ),
+    );
+
+  const spentByCat = new Map<number, number>();
+  for (const row of spentRows) {
+    if (row.categoryId == null) continue;
+    spentByCat.set(
+      row.categoryId,
+      (spentByCat.get(row.categoryId) ?? 0) + row.amountUsdCents,
+    );
+  }
+
+  const byCategory = categories
+    .map((cat) => {
+      const spentUsd = spentByCat.get(cat.id) ?? 0;
+      return {
+        name: cat.name,
+        costType: cat.costType,
+        spent: moneyPayload(spentUsd),
+        budget:
+          cat.budget != null ? moneyPayload(cat.budget) : null,
+      };
+    })
+    .filter((row) => row.spent.cents > 0 || row.budget != null);
+
+  const split = computeFixedVariableSplit(
+    byCategory.map((row) => ({
+      costType: row.costType,
+      spentUsdCents: row.spent.cents,
+    })),
+  );
+
+  return {
+    month,
+    income: moneyPayload(kpis.incomeUsdCents),
+    spent: moneyPayload(kpis.spentUsdCents),
+    net: moneyPayload(kpis.netUsdCents),
+    savingsRatePercent: kpis.savingsRatePercent,
+    fixed: moneyPayload(split.fixedUsdCents),
+    variable: moneyPayload(split.variableUsdCents),
+    byCategory,
+    previousMonth: {
+      month: prevMonth,
+      income: moneyPayload(prevKpis.incomeUsdCents),
+      spent: moneyPayload(prevKpis.spentUsdCents),
+      net: moneyPayload(prevKpis.netUsdCents),
+    },
+  };
+}
+
+export async function finListTransactions(input: FinListTransactionsInput) {
+  const from = input.from ?? monthStart(currentMonthKey());
+  const to = input.to ?? monthEnd(currentMonthKey());
+  if (from > to) throw new McpToolError("from must be ≤ to");
+
+  const conditions = [
+    gte(finTransactions.date, from),
+    lte(finTransactions.date, to),
+  ];
+
+  if (input.kind === "income" || input.kind === "expense") {
+    conditions.push(eq(finTransactions.kind, input.kind));
+  } else {
+    conditions.push(inArray(finTransactions.kind, ["income", "expense"]));
+  }
+
+  if (input.categoryName) {
+    const [cat] = await db
+      .select({ id: finCategories.id })
+      .from(finCategories)
+      .where(ilike(finCategories.name, input.categoryName))
+      .limit(1);
+    if (!cat) throw new McpToolError(`Category not found: ${input.categoryName}`);
+    conditions.push(eq(finTransactions.categoryId, cat.id));
+  }
+
+  const rows = await db
+    .select({
+      id: finTransactions.id,
+      date: finTransactions.date,
+      kind: finTransactions.kind,
+      amountCents: finTransactions.amountCents,
+      currency: finTransactions.currency,
+      amountUsdCents: finTransactions.amountUsdCents,
+      note: finTransactions.note,
+      categoryName: finCategories.name,
+      accountName: finAccounts.name,
+    })
+    .from(finTransactions)
+    .leftJoin(
+      finCategories,
+      eq(finTransactions.categoryId, finCategories.id),
+    )
+    .leftJoin(finAccounts, eq(finTransactions.accountId, finAccounts.id))
+    .where(and(...conditions))
+    .orderBy(desc(finTransactions.date), desc(finTransactions.id))
+    .limit(input.limit);
+
+  return {
+    from,
+    to,
+    count: rows.length,
+    transactions: rows.map((row) => ({
+      id: row.id,
+      date: row.date,
+      kind: row.kind,
+      amount: moneyPayload(row.amountCents, row.currency),
+      amountUsd: moneyPayload(row.amountUsdCents),
+      categoryName: row.categoryName,
+      accountName: row.accountName,
+      note: row.note,
+    })),
+  };
+}
+
+export async function finAddTransaction(input: FinAddTransactionInput) {
+  const settings = await getOrCreateFinSettings();
+  const date = input.date ?? todayStr();
+
+  const [category] = await db
+    .select()
+    .from(finCategories)
+    .where(
+      and(
+        ilike(finCategories.name, input.categoryName),
+        eq(finCategories.kind, input.kind),
+        eq(finCategories.archived, false),
+      ),
+    )
+    .limit(1);
+  if (!category) {
+    throw new McpToolError(
+      `Category "${input.categoryName}" not found for kind ${input.kind}`,
+    );
+  }
+
+  let account;
+  if (input.accountName) {
+    [account] = await db
+      .select()
+      .from(finAccounts)
+      .where(
+        and(
+          ilike(finAccounts.name, input.accountName),
+          eq(finAccounts.archived, false),
+        ),
+      )
+      .limit(1);
+  } else {
+    [account] = await db
+      .select()
+      .from(finAccounts)
+      .where(
+        and(eq(finAccounts.type, "checking"), eq(finAccounts.archived, false)),
+      )
+      .orderBy(asc(finAccounts.id))
+      .limit(1);
+    if (!account) {
+      [account] = await db
+        .select()
+        .from(finAccounts)
+        .where(eq(finAccounts.archived, false))
+        .orderBy(asc(finAccounts.id))
+        .limit(1);
+    }
+  }
+  if (!account) throw new McpToolError("No account found");
+
+  const rate = fxRateToUsd(input.currency, settings.rates);
+  const amountUsdCents = convertAmountToUsdCents(
+    input.amount,
+    input.currency,
+    settings.rates,
+  );
+
+  const [inserted] = await db
+    .insert(finTransactions)
+    .values({
+      date,
+      kind: input.kind,
+      amountCents: input.amount,
+      currency: input.currency,
+      fxRateToUsd: String(rate),
+      amountUsdCents,
+      accountId: account.id,
+      categoryId: category.id,
+      note: input.note,
+      source: "mcp",
+    })
+    .returning({ id: finTransactions.id });
+
+  return {
+    id: inserted.id,
+    date,
+    kind: input.kind,
+    amount: moneyPayload(input.amount, input.currency),
+    amountUsd: moneyPayload(amountUsdCents),
+    categoryName: category.name,
+    accountName: account.name,
+  };
+}
+
+export async function finListRecurring(input: FinListRecurringInput) {
+  const data = await listFinRecurring({ activeOnly: input.activeOnly });
+  return {
+    totals: {
+      subscriptionsMonthly: moneyPayload(
+        data.totals.subscriptionsMonthlyUsdCents,
+      ),
+      billsMonthly: moneyPayload(data.totals.billsMonthlyUsdCents),
+      incomeMonthly: moneyPayload(data.totals.incomeMonthlyUsdCents),
+    },
+    items: data.rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      type: row.type,
+      cycle: row.cycle,
+      nextDate: row.nextDate,
+      active: row.active,
+      amount: moneyPayload(row.amountCents, row.currency),
+      monthlyEquivalent: moneyPayload(row.monthlyEquivalentUsdCents),
+    })),
+  };
+}
+
+export async function finListLoans() {
+  const loans = await listFinLoans({ activeOnly: true });
+  return {
+    loans: loans.map((loan) => ({
+      id: loan.id,
+      name: loan.name,
+      direction: loan.direction,
+      remaining: moneyPayload(loan.derived.remainingCents, loan.currency),
+      paidPercent: loan.derived.paidPercent,
+      projectedPayoffMonth: loan.derived.projectedPayoffMonth,
+    })),
+  };
+}
+
+export async function finAddLoanPayment(input: FinAddLoanPaymentInput) {
+  const [loan] = await db
+    .select()
+    .from(finLoans)
+    .where(ilike(finLoans.name, input.loanName))
+    .limit(1);
+  if (!loan) throw new McpToolError(`Loan not found: ${input.loanName}`);
+
+  const [account] = await db
+    .select()
+    .from(finAccounts)
+    .where(
+      and(eq(finAccounts.type, "checking"), eq(finAccounts.archived, false)),
+    )
+    .orderBy(asc(finAccounts.id))
+    .limit(1);
+  if (!account) throw new McpToolError("No checking account found");
+
+  const settings = await getOrCreateFinSettings();
+  const currency = loan.currency;
+  const rate = fxRateToUsd(currency, settings.rates);
+  const amountUsdCents = convertAmountToUsdCents(
+    input.amount,
+    currency,
+    settings.rates,
+  );
+  const date = input.date ?? todayStr();
+
+  const [inserted] = await db
+    .insert(finTransactions)
+    .values({
+      date,
+      kind: "loan_payment",
+      amountCents: input.amount,
+      currency,
+      fxRateToUsd: String(rate),
+      amountUsdCents,
+      accountId: account.id,
+      loanId: loan.id,
+      note: input.note,
+      source: "mcp",
+    })
+    .returning({ id: finTransactions.id });
+
+  return {
+    id: inserted.id,
+    loanName: loan.name,
+    date,
+    amount: moneyPayload(input.amount, currency),
+  };
+}
+
+export async function finListGoals() {
+  const goals = await listFinGoals({ activeOnly: true });
+  return {
+    goals: goals.map((goal) => ({
+      id: goal.id,
+      name: goal.name,
+      target: moneyPayload(goal.targetCents, goal.currency),
+      contributed: moneyPayload(goal.derived.contributedCents, goal.currency),
+      progressPercent: goal.derived.progressPercent,
+      targetDate: goal.targetDate,
+    })),
+  };
+}
+
+export async function finSetBudget(input: FinSetBudgetInput) {
+  const [category] = await db
+    .select()
+    .from(finCategories)
+    .where(
+      and(
+        ilike(finCategories.name, input.categoryName),
+        eq(finCategories.kind, "expense"),
+        eq(finCategories.archived, false),
+      ),
+    )
+    .limit(1);
+  if (!category) {
+    throw new McpToolError(`Expense category not found: ${input.categoryName}`);
+  }
+
+  await db
+    .update(finCategories)
+    .set({ monthlyBudgetCents: input.monthlyBudget })
+    .where(eq(finCategories.id, category.id));
+
+  return {
+    categoryName: category.name,
+    monthlyBudget: moneyPayload(input.monthlyBudget),
+  };
+}
+
+export function isMcpFinanceEnabled(): boolean {
+  return process.env.MCP_FINANCE_ENABLED?.trim() === "true";
+}

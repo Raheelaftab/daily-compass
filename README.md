@@ -31,6 +31,7 @@ ADMIN_EMAIL=             # the only login email
 ADMIN_PASSWORD_HASH=     # bcrypt hash, cost 12 (wrap in single quotes if it contains $)
 AUTH_SECRET=             # 32+ random bytes, base64
 MCP_API_TOKEN=           # optional; Bearer token for /api/mcp
+MCP_FINANCE_ENABLED=     # optional; set to true to expose fin_* MCP tools
 TELEGRAM_BOT_TOKEN=      # optional; from @BotFather
 TELEGRAM_WEBHOOK_SECRET= # optional; random secret for webhook header
 TELEGRAM_PAIR_CODE=      # optional; code used in /start <PAIR_CODE>
