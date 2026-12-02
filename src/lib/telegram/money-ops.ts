@@ -711,6 +711,10 @@ export async function handleMoneyCallback(
     };
   }
 
+  if (parsed.type !== "pick") {
+    return { ok: false, answerText: "Unknown button" };
+  }
+
   // Category pick
   const accountId = await defaultCheckingAccountId();
   if (accountId == null) return { ok: false, answerText: "No accounts" };
