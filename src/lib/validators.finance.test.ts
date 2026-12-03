@@ -80,3 +80,28 @@ describe("update/delete fin transaction schemas", () => {
     expect(deleteFinTransactionSchema.safeParse({}).success).toBe(false);
   });
 });
+
+describe("loan form payload (empty optional text fields)", () => {
+  it("accepts null lender/notes as sent by the loan form", async () => {
+    const { createFinLoanSchema, updateFinLoanSchema } = await import(
+      "./validators"
+    );
+    const base = {
+      name: "Car loan",
+      lender: null,
+      direction: "i_owe",
+      principal: "20372.67",
+      currency: "USD",
+      startDate: null,
+      interestRatePct: "6.99",
+      plannedMonthlyPayment: "545.41",
+      dueDay: "13",
+      notes: null,
+    };
+    expect(createFinLoanSchema.safeParse(base).success).toBe(true);
+    const parsed = updateFinLoanSchema.parse({ ...base, id: 1, active: true });
+    expect(parsed.lender).toBeNull();
+    expect(parsed.notes).toBeNull();
+    expect(parsed.dueDay).toBe(13);
+  });
+});

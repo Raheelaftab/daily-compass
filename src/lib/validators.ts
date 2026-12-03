@@ -186,7 +186,7 @@ export type UpdatePrayerSettingsInput = z.infer<
 >;
 
 const optionalNote = z
-  .union([z.literal(""), z.string().trim().max(500)])
+  .union([z.literal(""), z.string().trim().max(500), z.null()])
   .optional()
   .transform((value) => (value === "" || value == null ? null : value));
 
