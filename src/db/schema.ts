@@ -274,8 +274,19 @@ export const finLoans = pgTable("fin_loans", {
   plannedMonthlyPaymentCents: bigint("planned_monthly_payment_cents", {
     mode: "number",
   }),
+  /** Day of month the payment is due (1–31). Null = end of month. */
+  dueDay: integer("due_day"),
   active: boolean("active").notNull().default(true),
   notes: text("notes"),
+});
+
+/** Written monthly money plan (markdown), one per month. Saved by Claude via MCP. */
+export const finMonthPlans = pgTable("fin_month_plans", {
+  id: serial("id").primaryKey(),
+  month: text("month").notNull().unique(), // YYYY-MM
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 
 export const finGoals = pgTable("fin_goals", {

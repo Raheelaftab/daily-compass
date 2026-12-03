@@ -8,6 +8,10 @@ import {
   finAddLoanSchema,
   finAddRecurringSchema,
   finAddTransactionSchema,
+  finGetSavedMonthPlanSchema,
+  finSaveMonthPlanSchema,
+  finUpdateLoanSchema,
+  finUpdateRecurringSchema,
   finListCardsSchema,
   finListCategoriesSchema,
   finListGoalsSchema,
@@ -309,7 +313,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Add loan",
       description:
-        "Create a loan. Requires name and principal. Optional lender, currency, startDate, plannedMonthlyPayment.",
+        "Create a loan. Requires name and principal. Optional lender, currency, startDate, plannedMonthlyPayment, dueDay (1–31), interestRatePct.",
       inputSchema: finAddLoanSchema,
     },
     async (args) => runTool(() => financeService.finAddLoan(args)),
@@ -320,7 +324,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Month plan (expected vs paid)",
       description:
-        "Fixed bills, card minimums, loan payments, and budgets for a month with paid/due/overdue status. Optional month YYYY-MM.",
+        "Fixed bills, card payments (planned + installments; pay-in-full cards use live balance), loan payments, and budgets for a month with paid/due/overdue status. Optional month YYYY-MM.",
       inputSchema: finMonthPlanSchema,
     },
     async (args) => runTool(() => financeService.finMonthPlan(args)),
@@ -342,7 +346,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Add credit card",
       description:
-        "Create a credit_card account. Optional creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment, last4 (4 digits only).",
+        "Create a credit_card account. Optional creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment, last4 (4 digits only), openingBalance (amount already owed; counts toward balance, never as spending).",
       inputSchema: finAddCardSchema,
     },
     async (args) => runTool(() => financeService.finAddCard(args)),
@@ -353,7 +357,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Update credit card",
       description:
-        "Update a credit card by name. Optional newName, creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment, last4.",
+        "Update a credit card by name. Only fields you pass change; omitted fields are kept, null clears. Optional newName, creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment, last4, openingBalance (amount owed before tracking started).",
       inputSchema: finUpdateCardSchema,
     },
     async (args) => runTool(() => financeService.finUpdateCard(args)),
@@ -369,5 +373,49 @@ function registerFinanceTools(server: McpServer): void {
     },
     async (args) =>
       runTool(() => financeService.finAddCardInstallment(args)),
+  );
+
+  server.registerTool(
+    "fin_update_loan",
+    {
+      title: "Update loan",
+      description:
+        "Update a loan by name. Only fields you pass change. Optional newName, lender, plannedMonthlyPayment, dueDay (1–31), interestRatePct, notes, active.",
+      inputSchema: finUpdateLoanSchema,
+    },
+    async (args) => runTool(() => financeService.finUpdateLoan(args)),
+  );
+
+  server.registerTool(
+    "fin_update_recurring",
+    {
+      title: "Update recurring item",
+      description:
+        "Update a subscription/bill/income by id (preferred) or name. Only fields you pass change. Optional newName, amount, cycle, nextDate, categoryName, active (false pauses it). No deletes.",
+      inputSchema: finUpdateRecurringSchema,
+    },
+    async (args) => runTool(() => financeService.finUpdateRecurring(args)),
+  );
+
+  server.registerTool(
+    "fin_save_month_plan",
+    {
+      title: "Save written month plan",
+      description:
+        "Save (create or replace) the written money plan for a month as markdown; shown on /money/plan. Requires month YYYY-MM and content (≤ 20,000 chars). Supports #/## headings, - bullets, 1. lists, **bold**, and | tables |.",
+      inputSchema: finSaveMonthPlanSchema,
+    },
+    async (args) => runTool(() => financeService.finSaveMonthPlan(args)),
+  );
+
+  server.registerTool(
+    "fin_get_saved_month_plan",
+    {
+      title: "Get written month plan",
+      description:
+        "Read the saved written money plan for a month (default current month).",
+      inputSchema: finGetSavedMonthPlanSchema,
+    },
+    async (args) => runTool(() => financeService.finGetSavedMonthPlan(args)),
   );
 }

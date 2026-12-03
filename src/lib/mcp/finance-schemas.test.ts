@@ -189,3 +189,108 @@ describe("fin card schemas", () => {
     }
   });
 });
+
+describe("fin_update_card patch semantics", () => {
+  it("leaves omitted fields undefined (unchanged) and null clears", async () => {
+    const { finUpdateCardSchema } = await import("./finance-schemas");
+    const parsed = finUpdateCardSchema.parse({ name: "Discover", dueDay: 11 });
+    expect(parsed.dueDay).toBe(11);
+    expect(parsed.creditLimit).toBeUndefined();
+    expect(parsed.minPayment).toBeUndefined();
+    expect(parsed.plannedPayment).toBeUndefined();
+    expect(parsed.aprPct).toBeUndefined();
+    expect(parsed.last4).toBeUndefined();
+    expect(parsed.statementDay).toBeUndefined();
+    expect(parsed.openingBalance).toBeUndefined();
+
+    const cleared = finUpdateCardSchema.parse({
+      name: "Discover",
+      minPayment: null,
+      last4: "",
+    });
+    expect(cleared.minPayment).toBeNull();
+    expect(cleared.last4).toBeNull();
+  });
+
+  it("accepts APR 0 and an opening balance owed (including 0)", async () => {
+    const { finUpdateCardSchema } = await import("./finance-schemas");
+    const parsed = finUpdateCardSchema.parse({
+      name: "Chase",
+      aprPct: 0,
+      openingBalance: "2178.37",
+    });
+    expect(parsed.aprPct).toBe(0);
+    expect(parsed.openingBalance).toBe(217_837);
+    expect(
+      finUpdateCardSchema.parse({ name: "Chase", openingBalance: 0 })
+        .openingBalance,
+    ).toBe(0);
+    expect(
+      finUpdateCardSchema.safeParse({ name: "Chase", openingBalance: "-5" })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("fin_update_loan / fin_update_recurring / saved plan schemas", () => {
+  it("patches loans with due day and keeps omitted fields undefined", async () => {
+    const { finUpdateLoanSchema, finAddLoanSchema } = await import(
+      "./finance-schemas"
+    );
+    const parsed = finUpdateLoanSchema.parse({ name: "Car loan", dueDay: 13 });
+    expect(parsed.dueDay).toBe(13);
+    expect(parsed.plannedMonthlyPayment).toBeUndefined();
+    expect(parsed.lender).toBeUndefined();
+    expect(finUpdateLoanSchema.safeParse({ name: "x", dueDay: 32 }).success).toBe(
+      false,
+    );
+    const add = finAddLoanSchema.parse({
+      name: "Car loan",
+      principal: "20372.67",
+      plannedMonthlyPayment: "545.41",
+      dueDay: 13,
+      interestRatePct: 6.99,
+    });
+    expect(add.dueDay).toBe(13);
+    expect(add.interestRatePct).toBe(6.99);
+  });
+
+  it("validates recurring patches", async () => {
+    const { finUpdateRecurringSchema } = await import("./finance-schemas");
+    const parsed = finUpdateRecurringSchema.parse({
+      id: 2,
+      active: false,
+      nextDate: "2026-12-13",
+    });
+    expect(parsed.active).toBe(false);
+    expect(parsed.amount).toBeUndefined();
+    expect(
+      finUpdateRecurringSchema.safeParse({ id: 2, nextDate: "12/13/2026" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("requires YYYY-MM and non-empty bounded content for saved plans", async () => {
+    const { finSaveMonthPlanSchema, finGetSavedMonthPlanSchema } = await import(
+      "./finance-schemas"
+    );
+    expect(
+      finSaveMonthPlanSchema.safeParse({ month: "2026-12", content: "# Plan" })
+        .success,
+    ).toBe(true);
+    expect(
+      finSaveMonthPlanSchema.safeParse({ month: "2026-12", content: "  " })
+        .success,
+    ).toBe(false);
+    expect(
+      finSaveMonthPlanSchema.safeParse({
+        month: "2026-12",
+        content: "x".repeat(20_001),
+      }).success,
+    ).toBe(false);
+    expect(
+      finSaveMonthPlanSchema.safeParse({ month: "Dec", content: "x" }).success,
+    ).toBe(false);
+    expect(finGetSavedMonthPlanSchema.safeParse({}).success).toBe(true);
+  });
+});

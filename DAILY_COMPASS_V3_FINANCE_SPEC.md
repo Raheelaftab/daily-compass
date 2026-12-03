@@ -239,6 +239,9 @@ Gate all finance tools behind env `MCP_FINANCE_ENABLED=true` (if false, tools ar
 - `fin_add_card({ name, creditLimit?, statementDay?, dueDay?, aprPct?, minPayment?, last4?, currency? })`
 - `fin_update_card({ name, newName?, creditLimit?, statementDay?, dueDay?, aprPct?, minPayment?, last4? })`
 - `fin_month_plan({ month? })` → bills, card minimums, loan payments, budgets, expected vs paid totals
+- `fin_update_loan({ name, newName?, lender?, plannedMonthlyPayment?, dueDay?, interestRatePct?, notes?, active? })`
+- `fin_update_recurring({ id? | name?, newName?, amount?, cycle?, nextDate?, categoryName?, active? })`
+- `fin_save_month_plan({ month, content })` / `fin_get_saved_month_plan({ month? })` — written plan shown on `/money/plan`
 
 No delete tools. Validate with Zod. Return amounts as both cents and formatted strings.
 
@@ -294,5 +297,12 @@ Commands from §5, reminder logic inside the existing morning cron, callback but
 **Session 10 — Monthly plan**
 - [x] `/money/plan` + dashboard summary: bills / card mins / loans / budgets with paid·due·overdue.
 - [x] Totals: expected, paid/spent, remaining, income − expected; Telegram `/plan`; MCP `fin_month_plan`.
+
+**Session 10b — Plan follow-ups**
+- [x] MCP `fin_update_card` is a true patch (omitted fields unchanged; null clears) + `openingBalance` (owed before tracking; never counts as spending).
+- [x] Pay-in-full cards (no planned/min payment and no installments) use the live balance as payment due (plan + Cards).
+- [x] `fin_loans.due_day` (web form + MCP); plan uses it instead of month end.
+- [x] MCP: `fin_update_loan`, `fin_update_recurring` (pause/re-date/amount), `fin_save_month_plan`, `fin_get_saved_month_plan`.
+- [x] `fin_month_plans` table; written plan (markdown) shown on `/money/plan` as "Plan to follow".
 
 After Session 7: full test run, build, commit, push to `master` (no force push).

@@ -306,6 +306,19 @@ const optionalPlannedMonthlyPayment = z
     return cents;
   });
 
+const optionalLoanDueDay = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const n = typeof value === "number" ? value : Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 31) {
+      ctx.addIssue({ code: "custom", message: "Due day must be 1–31" });
+      return z.NEVER;
+    }
+    return n;
+  });
+
 export const createFinLoanSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120),
   lender: optionalNote,
@@ -315,6 +328,7 @@ export const createFinLoanSchema = z.object({
   startDate: optionalNullableYmd,
   interestRatePct: optionalInterestRatePct,
   plannedMonthlyPayment: optionalPlannedMonthlyPayment,
+  dueDay: optionalLoanDueDay,
   notes: optionalNote,
 });
 

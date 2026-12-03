@@ -97,13 +97,17 @@ export function utilizationTone(percent: number): UtilizationTone {
 }
 
 /**
- * Planned monthly payment defaults to the card minimum when unset.
- * Payment due this month = planned + active installment totals.
+ * Payment due this month for a card:
+ * - planned payment (falls back to the card minimum) + active installments;
+ * - if none of those are set, the card is treated as "pay in full" and the
+ *   live balance owed is due (pass `payInFullCents`, e.g. balance owed plus
+ *   anything already paid toward it this month).
  */
 export function cardPaymentDueCents(input: {
   plannedPaymentCents: number | null | undefined;
   minPaymentCents: number | null | undefined;
   installmentsMonthlyCents: number;
+  payInFullCents?: number;
 }): number {
   const planned =
     input.plannedPaymentCents != null && input.plannedPaymentCents > 0
@@ -111,5 +115,22 @@ export function cardPaymentDueCents(input: {
       : input.minPaymentCents != null && input.minPaymentCents > 0
         ? Math.round(input.minPaymentCents)
         : 0;
-  return planned + Math.max(0, Math.round(input.installmentsMonthlyCents));
+  const installments = Math.max(0, Math.round(input.installmentsMonthlyCents));
+  if (planned === 0 && installments === 0) {
+    return Math.max(0, Math.round(input.payInFullCents ?? 0));
+  }
+  return planned + installments;
+}
+
+/** True when the card has no planned/min payment and no installments. */
+export function isPayInFullCard(input: {
+  plannedPaymentCents: number | null | undefined;
+  minPaymentCents: number | null | undefined;
+  installmentsMonthlyCents: number;
+}): boolean {
+  return (
+    !(input.plannedPaymentCents != null && input.plannedPaymentCents > 0) &&
+    !(input.minPaymentCents != null && input.minPaymentCents > 0) &&
+    Math.round(input.installmentsMonthlyCents) <= 0
+  );
 }

@@ -183,6 +183,7 @@ function mapCardRow(
       plannedPaymentCents: account.plannedPaymentCents,
       minPaymentCents: account.minPaymentCents,
       installmentsMonthlyCents,
+      payInFullCents: balanceOwedCents,
     }),
     last4: account.last4,
     balanceOwedCents,

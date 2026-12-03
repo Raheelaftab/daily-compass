@@ -66,6 +66,9 @@ function LoanForm({ onOpenChange, editing }: LoanFormSheetProps) {
       ? centsToDollarInput(editing.plannedMonthlyPaymentCents)
       : "",
   );
+  const [dueDay, setDueDay] = useState(
+    editing?.dueDay != null ? String(editing.dueDay) : "",
+  );
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [pending, startTransition] = useTransition();
 
@@ -82,6 +85,7 @@ function LoanForm({ onOpenChange, editing }: LoanFormSheetProps) {
         startDate: startDate || null,
         interestRatePct: interest || null,
         plannedMonthlyPayment: planned || null,
+        dueDay: dueDay || null,
         notes: notes || null,
       };
       const result = editing
@@ -173,6 +177,13 @@ function LoanForm({ onOpenChange, editing }: LoanFormSheetProps) {
         value={planned}
         onChange={(e) => setPlanned(e.target.value)}
         placeholder="Planned monthly payment (optional)"
+        className="h-11"
+      />
+      <Input
+        inputMode="numeric"
+        value={dueDay}
+        onChange={(e) => setDueDay(e.target.value)}
+        placeholder="Due day of month, 1–31 (optional)"
         className="h-11"
       />
       <Input
