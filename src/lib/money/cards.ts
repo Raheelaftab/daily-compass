@@ -95,3 +95,21 @@ export function utilizationTone(percent: number): UtilizationTone {
   if (percent >= 30) return "amber";
   return "green";
 }
+
+/**
+ * Planned monthly payment defaults to the card minimum when unset.
+ * Payment due this month = planned + active installment totals.
+ */
+export function cardPaymentDueCents(input: {
+  plannedPaymentCents: number | null | undefined;
+  minPaymentCents: number | null | undefined;
+  installmentsMonthlyCents: number;
+}): number {
+  const planned =
+    input.plannedPaymentCents != null && input.plannedPaymentCents > 0
+      ? Math.round(input.plannedPaymentCents)
+      : input.minPaymentCents != null && input.minPaymentCents > 0
+        ? Math.round(input.minPaymentCents)
+        : 0;
+  return planned + Math.max(0, Math.round(input.installmentsMonthlyCents));
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cardPaymentDueCents,
   creditCardAvailableCents,
   creditCardBalanceOwedCents,
   creditCardUtilizationPercent,
@@ -35,6 +36,25 @@ describe("credit card balance helpers", () => {
     expect(utilizationTone(10)).toBe("green");
     expect(utilizationTone(30)).toBe("amber");
     expect(utilizationTone(51)).toBe("red");
+  });
+});
+
+describe("cardPaymentDueCents", () => {
+  it("defaults planned to minimum and adds installments", () => {
+    expect(
+      cardPaymentDueCents({
+        plannedPaymentCents: null,
+        minPaymentCents: 5_000,
+        installmentsMonthlyCents: 10_000,
+      }),
+    ).toBe(15_000);
+    expect(
+      cardPaymentDueCents({
+        plannedPaymentCents: 20_000,
+        minPaymentCents: 5_000,
+        installmentsMonthlyCents: 8_000,
+      }),
+    ).toBe(28_000);
   });
 });
 

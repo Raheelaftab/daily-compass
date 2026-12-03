@@ -285,6 +285,12 @@ Commands from §5, reminder logic inside the existing morning cron, callback but
 - [x] Pay card = transfer (not expense); Telegram due-3-day + 30% util alerts in morning cron.
 - [x] MCP: `fin_list_cards`, `fin_add_card`, `fin_update_card` (no deletes).
 
+**Session 9b — Cards page**
+- [x] `/money/cards` tiles + detail (charges, payments, installments CRUD); Money sub-nav Cards.
+- [x] `planned_payment_cents` + `fin_card_installments`; plan one row/card (planned + installments).
+- [x] Dashboard Cards summary (balance/limit/util) → `/money/cards`.
+- [x] MCP: plannedPayment on add/update; `fin_add_card_installment` (no deletes).
+
 **Session 10 — Monthly plan**
 - [x] `/money/plan` + dashboard summary: bills / card mins / loans / budgets with paid·due·overdue.
 - [x] Totals: expected, paid/spent, remaining, income − expected; Telegram `/plan`; MCP `fin_month_plan`.

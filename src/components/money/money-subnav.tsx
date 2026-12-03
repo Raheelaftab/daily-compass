@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 const links: Array<{ href: string; label: string; exact?: boolean }> = [
   { href: "/money", label: "Overview", exact: true },
   { href: "/money/plan", label: "Plan" },
+  { href: "/money/cards", label: "Cards" },
   { href: "/money/transactions", label: "Transactions" },
   { href: "/money/recurring", label: "Recurring" },
   { href: "/money/loans", label: "Loans" },

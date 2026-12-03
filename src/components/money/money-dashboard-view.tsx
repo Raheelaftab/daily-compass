@@ -10,7 +10,6 @@ import { MoneyCategoryChart } from "@/components/charts/money-category-chart";
 import { MoneyTrendChart } from "@/components/charts/money-trend-chart";
 import { MoneySubnav } from "@/components/money/money-subnav";
 import { MonthPicker } from "@/components/money/month-picker";
-import { PayCardSheet } from "@/components/money/pay-card-sheet";
 import { ProgressBar } from "@/components/money/progress-bar";
 import { QuickAddSheet } from "@/components/money/quick-add-sheet";
 import { Button } from "@/components/ui/button";
@@ -23,7 +22,6 @@ import {
 } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatShortDate } from "@/lib/dates";
-import type { CreditCardRow } from "@/lib/money/card-queries";
 import type { MoneyDashboardData } from "@/lib/money/dashboard-queries";
 import { formatMoney } from "@/lib/money/format";
 import { formatPayoffMonth } from "@/lib/money/loan-queries";
@@ -63,7 +61,6 @@ function KpiCard({
 
 export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
   const [quickOpen, setQuickOpen] = useState(false);
-  const [payCard, setPayCard] = useState<CreditCardRow | null>(null);
   const [, startTransition] = useTransition();
   const { kpis } = data;
   const defaultAccount =
@@ -156,79 +153,73 @@ export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Cards</CardTitle>
-          <CardDescription>
-            {data.cards.totalUtilizationPercent != null
-              ? `Total utilization ${data.cards.totalUtilizationPercent}% · ${formatMoney(data.cards.totalAvailableCents)} available`
-              : "Credit cards"}
-          </CardDescription>
+        <CardHeader className="flex-row items-center justify-between gap-2">
+          <div>
+            <CardTitle>Cards</CardTitle>
+            <CardDescription>
+              {data.cards.cards.length === 0
+                ? "Credit cards"
+                : data.cards.totalUtilizationPercent != null
+                  ? `${data.cards.totalUtilizationPercent}% overall utilization`
+                  : `${data.cards.cards.length} card${data.cards.cards.length === 1 ? "" : "s"}`}
+            </CardDescription>
+          </div>
+          <Link
+            href="/money/cards"
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+          >
+            Open
+          </Link>
         </CardHeader>
         <CardContent>
           {data.cards.cards.length === 0 ? (
             <EmptyState className="border-0 py-4">
-              No credit cards yet — add one via MCP or seed
+              No credit cards yet
             </EmptyState>
           ) : (
-            <ul className="space-y-4">
-              {data.cards.cards.map((card) => (
-                <li key={card.id} className="space-y-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-medium">
-                        {card.name}
-                        {card.last4 ? (
-                          <span className="text-muted-foreground">
-                            {" "}
-                            ····{card.last4}
-                          </span>
-                        ) : null}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Balance {formatMoney(card.balanceOwedCents, card.currency)}
-                        {card.creditLimitCents != null
-                          ? ` · limit ${formatMoney(card.creditLimitCents, card.currency)}`
-                          : ""}
-                        {card.availableCents != null
-                          ? ` · available ${formatMoney(card.availableCents, card.currency)}`
-                          : ""}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-11"
-                      onClick={() => setPayCard(card)}
-                    >
-                      Pay card
-                    </Button>
-                  </div>
-                  {card.utilizationPercent != null ? (
-                    <div className="space-y-1">
-                      <p
-                        className={cn(
-                          "text-xs tabular-nums",
-                          card.utilizationPercent > 50
-                            ? "text-red-600 dark:text-red-400"
-                            : card.utilizationPercent >= 30
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-muted-foreground",
-                        )}
-                      >
-                        {card.utilizationPercent}% utilized
-                        {card.nextDueDate
-                          ? ` · due ${formatShortDate(card.nextDueDate)}`
-                          : ""}
-                      </p>
-                      <ProgressBar
-                        percent={card.utilizationPercent}
-                        tone="utilization"
-                      />
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+                <div>
+                  <p className="text-muted-foreground">Balance</p>
+                  <p className="text-lg font-semibold tabular-nums">
+                    {formatMoney(data.cards.totalBalanceOwedCents)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Limit</p>
+                  <p className="text-lg font-semibold tabular-nums">
+                    {data.cards.totalLimitCents > 0
+                      ? formatMoney(data.cards.totalLimitCents)
+                      : "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Utilization</p>
+                  <p
+                    className={cn(
+                      "text-lg font-semibold tabular-nums",
+                      data.cards.totalUtilizationPercent != null &&
+                        data.cards.totalUtilizationPercent > 50
+                        ? "text-red-600 dark:text-red-400"
+                        : data.cards.totalUtilizationPercent != null &&
+                            data.cards.totalUtilizationPercent >= 30
+                          ? "text-amber-600 dark:text-amber-400"
+                          : undefined,
+                    )}
+                  >
+                    {data.cards.totalUtilizationPercent != null
+                      ? `${data.cards.totalUtilizationPercent}%`
+                      : "—"}
+                  </p>
+                </div>
+              </div>
+              {data.cards.totalUtilizationPercent != null ? (
+                <ProgressBar
+                  percent={data.cards.totalUtilizationPercent}
+                  tone="utilization"
+                />
+              ) : null}
+            </div>
           )}
         </CardContent>
       </Card>
@@ -549,15 +540,6 @@ export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
         expenseCategories={data.expenseCategories}
         incomeCategories={data.incomeCategories}
         defaultAccountId={defaultAccount}
-      />
-
-      <PayCardSheet
-        open={payCard != null}
-        onOpenChange={(open) => {
-          if (!open) setPayCard(null);
-        }}
-        card={payCard}
-        accounts={data.accounts}
       />
     </div>
   );

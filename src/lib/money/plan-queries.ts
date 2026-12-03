@@ -3,6 +3,7 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   finAccounts,
+  finCardInstallments,
   finCategories,
   finLoans,
   finRecurring,
@@ -15,6 +16,7 @@ import {
   monthStart,
   todayStr,
 } from "@/lib/dates";
+import { cardPaymentDueCents } from "@/lib/money/cards";
 import { convertAmountToUsdCents } from "@/lib/money/fx";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -24,6 +26,7 @@ import {
   planStatusSortKey,
   type PlanItemStatus,
 } from "@/lib/money/plan";
+import { listCreditCards } from "@/lib/money/card-queries";
 
 export type PlanBillRow = {
   kind: "bill";
@@ -48,6 +51,7 @@ export type PlanCardRow = {
   status: PlanItemStatus;
   accountId: number;
   last4: string | null;
+  balanceOwedCents: number;
 };
 
 export type PlanLoanRow = {
@@ -286,14 +290,38 @@ export async function getMonthPlan(
     );
   }
 
+  const installmentRows = await db
+    .select({
+      cardId: finCardInstallments.cardId,
+      monthlyCents: finCardInstallments.monthlyCents,
+    })
+    .from(finCardInstallments)
+    .where(eq(finCardInstallments.archived, false));
+  const installmentsByCard = new Map<number, number>();
+  for (const row of installmentRows) {
+    installmentsByCard.set(
+      row.cardId,
+      (installmentsByCard.get(row.cardId) ?? 0) + row.monthlyCents,
+    );
+  }
+
+  const cardBalances = await listCreditCards(today);
+  const balanceById = new Map(
+    cardBalances.cards.map((c) => [c.id, c.balanceOwedCents]),
+  );
+
   const cards: PlanCardRow[] = [];
   for (const account of cardAccounts) {
-    const minPayment = account.minPaymentCents ?? 0;
     const dueDate =
       account.dueDay != null ? dueDateInMonth(month, account.dueDay) : to;
     const paid = (transferByCard.get(account.id) ?? 0) > 0;
+    const amountCents = cardPaymentDueCents({
+      plannedPaymentCents: account.plannedPaymentCents,
+      minPaymentCents: account.minPaymentCents,
+      installmentsMonthlyCents: installmentsByCard.get(account.id) ?? 0,
+    });
     const amountUsdCents = convertAmountToUsdCents(
-      minPayment,
+      amountCents,
       account.currency,
       settings.rates,
     );
@@ -302,13 +330,14 @@ export async function getMonthPlan(
       kind: "card",
       id: account.id,
       name: account.name,
-      amountCents: minPayment,
+      amountCents,
       amountUsdCents,
       currency: account.currency,
       dueDate,
       status: planItemStatus({ paid, dueDate, today }),
       accountId: account.id,
       last4: account.last4,
+      balanceOwedCents: balanceById.get(account.id) ?? 0,
     });
   }
 

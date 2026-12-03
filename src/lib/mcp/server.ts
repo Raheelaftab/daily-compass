@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 
 import {
+  finAddCardInstallmentSchema,
   finAddCardSchema,
   finAddCategorySchema,
   finAddLoanPaymentSchema,
@@ -330,7 +331,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "List credit cards",
       description:
-        "Credit cards with balance owed, limit, available credit, and utilization %.",
+        "Credit cards with balance owed, limit, available credit, utilization %, planned payment, payment due, and installments.",
       inputSchema: finListCardsSchema,
     },
     async () => runTool(() => financeService.finListCards()),
@@ -341,7 +342,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Add credit card",
       description:
-        "Create a credit_card account. Optional creditLimit, statementDay, dueDay, aprPct, minPayment, last4 (4 digits only).",
+        "Create a credit_card account. Optional creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment, last4 (4 digits only).",
       inputSchema: finAddCardSchema,
     },
     async (args) => runTool(() => financeService.finAddCard(args)),
@@ -352,9 +353,21 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Update credit card",
       description:
-        "Update a credit card by name. Optional newName, creditLimit, statementDay, dueDay, aprPct, minPayment, last4.",
+        "Update a credit card by name. Optional newName, creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment, last4.",
       inputSchema: finUpdateCardSchema,
     },
     async (args) => runTool(() => financeService.finUpdateCard(args)),
+  );
+
+  server.registerTool(
+    "fin_add_card_installment",
+    {
+      title: "Add card installment",
+      description:
+        "Add an installment plan on a credit card (e.g. Laptop, $X/month, N months left). Lookup by cardName.",
+      inputSchema: finAddCardInstallmentSchema,
+    },
+    async (args) =>
+      runTool(() => financeService.finAddCardInstallment(args)),
   );
 }

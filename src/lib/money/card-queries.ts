@@ -1,8 +1,14 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or } from "drizzle-orm";
 
 import { db } from "@/db";
-import { finAccounts, finTransactions } from "@/db/schema";
 import {
+  finAccounts,
+  finCardInstallments,
+  finCategories,
+  finTransactions,
+} from "@/db/schema";
+import {
+  cardPaymentDueCents,
   creditCardAvailableCents,
   creditCardBalanceOwedCents,
   creditCardUtilizationPercent,
@@ -11,7 +17,17 @@ import {
 } from "@/lib/money/cards";
 import { computeAccountBalanceCents } from "@/lib/money/derived";
 import type { FinTxKind } from "@/lib/money/types";
-import { todayStr } from "@/lib/dates";
+import { currentMonthKey, monthEnd, monthStart, todayStr } from "@/lib/dates";
+
+export type CardInstallmentRow = {
+  id: number;
+  cardId: number;
+  name: string;
+  monthlyCents: number;
+  monthsLeft: number;
+  startDate: string;
+  archived: boolean;
+};
 
 export type CreditCardRow = {
   id: number;
@@ -22,11 +38,18 @@ export type CreditCardRow = {
   dueDay: number | null;
   aprPct: string | null;
   minPaymentCents: number | null;
+  plannedPaymentCents: number | null;
+  /** Effective planned (falls back to min). */
+  effectivePlannedPaymentCents: number;
+  installmentsMonthlyCents: number;
+  /** planned + installments for this month. */
+  paymentDueCents: number;
   last4: string | null;
   balanceOwedCents: number;
   availableCents: number | null;
   utilizationPercent: number | null;
   nextDueDate: string | null;
+  installments: CardInstallmentRow[];
 };
 
 export type CreditCardsDashboard = {
@@ -35,6 +58,32 @@ export type CreditCardsDashboard = {
   totalLimitCents: number;
   totalAvailableCents: number;
   totalUtilizationPercent: number | null;
+};
+
+export type CardChargeRow = {
+  id: number;
+  date: string;
+  amountCents: number;
+  currency: string;
+  amountUsdCents: number;
+  categoryName: string | null;
+  note: string | null;
+};
+
+export type CardPaymentRow = {
+  id: number;
+  date: string;
+  amountCents: number;
+  currency: string;
+  amountUsdCents: number;
+  fromAccountName: string | null;
+  note: string | null;
+};
+
+export type CreditCardDetail = {
+  card: CreditCardRow;
+  charges: CardChargeRow[];
+  payments: CardPaymentRow[];
 };
 
 async function ledgerBalanceForAccount(
@@ -68,6 +117,86 @@ async function ledgerBalanceForAccount(
   );
 }
 
+async function installmentsByCardIds(
+  cardIds: number[],
+): Promise<Map<number, CardInstallmentRow[]>> {
+  const map = new Map<number, CardInstallmentRow[]>();
+  if (cardIds.length === 0) return map;
+
+  const rows = await db
+    .select()
+    .from(finCardInstallments)
+    .where(
+      and(
+        inArray(finCardInstallments.cardId, cardIds),
+        eq(finCardInstallments.archived, false),
+      ),
+    )
+    .orderBy(asc(finCardInstallments.name));
+
+  for (const row of rows) {
+    const list = map.get(row.cardId) ?? [];
+    list.push({
+      id: row.id,
+      cardId: row.cardId,
+      name: row.name,
+      monthlyCents: row.monthlyCents,
+      monthsLeft: row.monthsLeft,
+      startDate: row.startDate,
+      archived: row.archived,
+    });
+    map.set(row.cardId, list);
+  }
+  return map;
+}
+
+function mapCardRow(
+  account: typeof finAccounts.$inferSelect,
+  installments: CardInstallmentRow[],
+  balanceOwedCents: number,
+  today: string,
+): CreditCardRow {
+  const installmentsMonthlyCents = installments.reduce(
+    (sum, i) => sum + i.monthlyCents,
+    0,
+  );
+  const effectivePlannedPaymentCents =
+    account.plannedPaymentCents != null && account.plannedPaymentCents > 0
+      ? account.plannedPaymentCents
+      : account.minPaymentCents != null && account.minPaymentCents > 0
+        ? account.minPaymentCents
+        : 0;
+  const creditLimitCents = account.creditLimitCents;
+  return {
+    id: account.id,
+    name: account.name,
+    currency: account.currency,
+    creditLimitCents,
+    statementDay: account.statementDay,
+    dueDay: account.dueDay,
+    aprPct: account.aprPct,
+    minPaymentCents: account.minPaymentCents,
+    plannedPaymentCents: account.plannedPaymentCents,
+    effectivePlannedPaymentCents,
+    installmentsMonthlyCents,
+    paymentDueCents: cardPaymentDueCents({
+      plannedPaymentCents: account.plannedPaymentCents,
+      minPaymentCents: account.minPaymentCents,
+      installmentsMonthlyCents,
+    }),
+    last4: account.last4,
+    balanceOwedCents,
+    availableCents: creditCardAvailableCents(creditLimitCents, balanceOwedCents),
+    utilizationPercent: creditCardUtilizationPercent(
+      creditLimitCents,
+      balanceOwedCents,
+    ),
+    nextDueDate:
+      account.dueDay != null ? nextCardDueDate(account.dueDay, today) : null,
+    installments,
+  };
+}
+
 export async function listCreditCards(
   today: string = todayStr(),
 ): Promise<CreditCardsDashboard> {
@@ -82,33 +211,24 @@ export async function listCreditCards(
     )
     .orderBy(finAccounts.name);
 
+  const installmentsMap = await installmentsByCardIds(
+    accounts.map((a) => a.id),
+  );
+
   const cards: CreditCardRow[] = [];
   for (const account of accounts) {
     const ledger = await ledgerBalanceForAccount(
       account.id,
       account.openingBalanceCents,
     );
-    const balanceOwedCents = creditCardBalanceOwedCents(ledger);
-    const creditLimitCents = account.creditLimitCents;
-    cards.push({
-      id: account.id,
-      name: account.name,
-      currency: account.currency,
-      creditLimitCents,
-      statementDay: account.statementDay,
-      dueDay: account.dueDay,
-      aprPct: account.aprPct,
-      minPaymentCents: account.minPaymentCents,
-      last4: account.last4,
-      balanceOwedCents,
-      availableCents: creditCardAvailableCents(creditLimitCents, balanceOwedCents),
-      utilizationPercent: creditCardUtilizationPercent(
-        creditLimitCents,
-        balanceOwedCents,
+    cards.push(
+      mapCardRow(
+        account,
+        installmentsMap.get(account.id) ?? [],
+        creditCardBalanceOwedCents(ledger),
+        today,
       ),
-      nextDueDate:
-        account.dueDay != null ? nextCardDueDate(account.dueDay, today) : null,
-    });
+    );
   }
 
   const totalBalanceOwedCents = cards.reduce(
@@ -116,12 +236,17 @@ export async function listCreditCards(
     0,
   );
   const totalLimitCents = cards.reduce(
-    (sum, c) => sum + (c.creditLimitCents != null && c.creditLimitCents > 0
-      ? c.creditLimitCents
-      : 0),
+    (sum, c) =>
+      sum +
+      (c.creditLimitCents != null && c.creditLimitCents > 0
+        ? c.creditLimitCents
+        : 0),
     0,
   );
-  const totalAvailableCents = Math.max(0, totalLimitCents - totalBalanceOwedCents);
+  const totalAvailableCents = Math.max(
+    0,
+    totalLimitCents - totalBalanceOwedCents,
+  );
 
   return {
     cards,
@@ -130,4 +255,148 @@ export async function listCreditCards(
     totalAvailableCents,
     totalUtilizationPercent: totalCreditUtilizationPercent(cards),
   };
+}
+
+export async function getCreditCardDetail(
+  cardId: number,
+  today: string = todayStr(),
+): Promise<CreditCardDetail | null> {
+  const [account] = await db
+    .select()
+    .from(finAccounts)
+    .where(
+      and(
+        eq(finAccounts.id, cardId),
+        eq(finAccounts.type, "credit_card"),
+        eq(finAccounts.archived, false),
+      ),
+    )
+    .limit(1);
+  if (!account) return null;
+
+  const installmentsMap = await installmentsByCardIds([cardId]);
+  const ledger = await ledgerBalanceForAccount(
+    account.id,
+    account.openingBalanceCents,
+  );
+  const card = mapCardRow(
+    account,
+    installmentsMap.get(cardId) ?? [],
+    creditCardBalanceOwedCents(ledger),
+    today,
+  );
+
+  const month = currentMonthKey();
+  const from = monthStart(addMonthsSafe(month, -2));
+  const to = monthEnd(month);
+
+  const fromAccount = db
+    .select({ id: finAccounts.id, name: finAccounts.name })
+    .from(finAccounts)
+    .as("from_account");
+
+  const chargeRows = await db
+    .select({
+      id: finTransactions.id,
+      date: finTransactions.date,
+      amountCents: finTransactions.amountCents,
+      currency: finTransactions.currency,
+      amountUsdCents: finTransactions.amountUsdCents,
+      note: finTransactions.note,
+      categoryName: finCategories.name,
+    })
+    .from(finTransactions)
+    .leftJoin(
+      finCategories,
+      eq(finTransactions.categoryId, finCategories.id),
+    )
+    .where(
+      and(
+        eq(finTransactions.accountId, cardId),
+        eq(finTransactions.kind, "expense"),
+        gte(finTransactions.date, from),
+        lte(finTransactions.date, to),
+      ),
+    )
+    .orderBy(desc(finTransactions.date), desc(finTransactions.id))
+    .limit(40);
+
+  const paymentRows = await db
+    .select({
+      id: finTransactions.id,
+      date: finTransactions.date,
+      amountCents: finTransactions.amountCents,
+      currency: finTransactions.currency,
+      amountUsdCents: finTransactions.amountUsdCents,
+      note: finTransactions.note,
+      fromAccountName: fromAccount.name,
+    })
+    .from(finTransactions)
+    .leftJoin(fromAccount, eq(finTransactions.accountId, fromAccount.id))
+    .where(
+      and(
+        eq(finTransactions.toAccountId, cardId),
+        eq(finTransactions.kind, "transfer"),
+      ),
+    )
+    .orderBy(desc(finTransactions.date), desc(finTransactions.id))
+    .limit(40);
+
+  return {
+    card,
+    charges: chargeRows.map((r) => ({
+      id: r.id,
+      date: r.date,
+      amountCents: r.amountCents,
+      currency: r.currency,
+      amountUsdCents: r.amountUsdCents,
+      categoryName: r.categoryName,
+      note: r.note,
+    })),
+    payments: paymentRows.map((r) => ({
+      id: r.id,
+      date: r.date,
+      amountCents: r.amountCents,
+      currency: r.currency,
+      amountUsdCents: r.amountUsdCents,
+      fromAccountName: r.fromAccountName,
+      note: r.note,
+    })),
+  };
+}
+
+function addMonthsSafe(monthKey: string, delta: number): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  const yy = d.getUTCFullYear();
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  return `${yy}-${mm}`;
+}
+
+export async function listCardInstallments(
+  cardId: number,
+  options?: { includeArchived?: boolean },
+): Promise<CardInstallmentRow[]> {
+  const rows = await db
+    .select()
+    .from(finCardInstallments)
+    .where(
+      options?.includeArchived
+        ? eq(finCardInstallments.cardId, cardId)
+        : and(
+            eq(finCardInstallments.cardId, cardId),
+            eq(finCardInstallments.archived, false),
+          ),
+    )
+    .orderBy(asc(finCardInstallments.archived), asc(finCardInstallments.name));
+
+  return rows.map((row) => ({
+    id: row.id,
+    cardId: row.cardId,
+    name: row.name,
+    monthlyCents: row.monthlyCents,
+    monthsLeft: row.monthsLeft,
+    startDate: row.startDate,
+    archived: row.archived,
+  }));
 }

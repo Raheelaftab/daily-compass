@@ -469,3 +469,80 @@ export const payCreditCardSchema = z.object({
 
 export type PayCreditCardInput = z.infer<typeof payCreditCardSchema>;
 
+const optionalDayOfMonth = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const n = typeof value === "number" ? value : Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 31) {
+      ctx.addIssue({ code: "custom", message: "Day must be 1–31" });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+const optionalAprPct = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const n = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      ctx.addIssue({ code: "custom", message: "Invalid APR" });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+const optionalLast4 = z
+  .union([
+    z.literal(""),
+    z.string().regex(/^\d{4}$/, "Enter exactly 4 digits"),
+    z.null(),
+  ])
+  .optional()
+  .transform((value) => (value === "" || value == null ? null : value));
+
+export const createFinCardSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(120),
+  creditLimit: optionalMonthlyBudgetCentsSchema,
+  statementDay: optionalDayOfMonth,
+  dueDay: optionalDayOfMonth,
+  aprPct: optionalAprPct,
+  minPayment: optionalMonthlyBudgetCentsSchema,
+  plannedPayment: optionalMonthlyBudgetCentsSchema,
+  last4: optionalLast4,
+  currency: moneyCurrencySchema.default("USD"),
+});
+
+export const updateFinCardSchema = createFinCardSchema.and(
+  z.object({
+    id: z.coerce.number().int().positive(),
+  }),
+);
+
+export const finCardIdSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export const createFinCardInstallmentSchema = z.object({
+  cardId: z.coerce.number().int().positive(),
+  name: z.string().trim().min(1, "Name is required").max(120),
+  monthlyAmount: moneyAmountCentsSchema,
+  monthsLeft: z.coerce.number().int().min(1).max(600),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+});
+
+export const updateFinCardInstallmentSchema =
+  createFinCardInstallmentSchema.omit({ cardId: true }).and(
+    z.object({
+      id: z.coerce.number().int().positive(),
+      archived: z.coerce.boolean().optional(),
+    }),
+  );
+
+export const finCardInstallmentIdSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+

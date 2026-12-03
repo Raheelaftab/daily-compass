@@ -225,9 +225,24 @@ export const finAccounts = pgTable("fin_accounts", {
   dueDay: integer("due_day"), // 1–31
   aprPct: numeric("apr_pct", { precision: 6, scale: 3 }),
   minPaymentCents: bigint("min_payment_cents", { mode: "number" }),
+  /** What I plan to pay each month (defaults to min when null). */
+  plannedPaymentCents: bigint("planned_payment_cents", { mode: "number" }),
   last4: text("last4"), // optional last 4 digits only
   lastDueRemindedFor: date("last_due_reminded_for"), // due date already reminded
   utilAlertActive: boolean("util_alert_active").notNull().default(false),
+});
+
+/** Installment plans on a credit card (e.g. "Laptop, $X/mo, N months left"). */
+export const finCardInstallments = pgTable("fin_card_installments", {
+  id: serial("id").primaryKey(),
+  cardId: integer("card_id")
+    .notNull()
+    .references(() => finAccounts.id),
+  name: text("name").notNull(),
+  monthlyCents: bigint("monthly_cents", { mode: "number" }).notNull(),
+  monthsLeft: integer("months_left").notNull(),
+  startDate: date("start_date").notNull(),
+  archived: boolean("archived").notNull().default(false),
 });
 
 export const finCategories = pgTable(

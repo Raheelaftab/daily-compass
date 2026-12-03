@@ -145,19 +145,23 @@ describe("fin_month_plan schema", () => {
 
 describe("fin card schemas", () => {
   it("adds and updates cards with last4 only", async () => {
-    const { finAddCardSchema, finUpdateCardSchema } = await import(
-      "./finance-schemas"
-    );
+    const {
+      finAddCardSchema,
+      finAddCardInstallmentSchema,
+      finUpdateCardSchema,
+    } = await import("./finance-schemas");
     const add = finAddCardSchema.safeParse({
       name: "Amex",
       creditLimit: "5000",
       dueDay: 15,
       last4: "1234",
+      plannedPayment: "250",
     });
     expect(add.success).toBe(true);
     if (add.success) {
       expect(add.data.creditLimit).toBe(500_000);
       expect(add.data.last4).toBe("1234");
+      expect(add.data.plannedPayment).toBe(25_000);
     }
 
     expect(
@@ -168,7 +172,20 @@ describe("fin card schemas", () => {
       name: "Amex",
       creditLimit: "6000",
       dueDay: 20,
+      plannedPayment: "300",
     });
     expect(update.success).toBe(true);
+
+    const installment = finAddCardInstallmentSchema.safeParse({
+      cardName: "Amex",
+      name: "Laptop",
+      monthlyAmount: "100",
+      monthsLeft: 12,
+    });
+    expect(installment.success).toBe(true);
+    if (installment.success) {
+      expect(installment.data.monthlyAmount).toBe(10_000);
+      expect(installment.data.monthsLeft).toBe(12);
+    }
   });
 });

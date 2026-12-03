@@ -160,6 +160,7 @@ export const finAddCardSchema = z.object({
   dueDay: optionalDayOfMonth,
   aprPct: optionalAprPct,
   minPayment: optionalMoneyCents,
+  plannedPayment: optionalMoneyCents,
   last4: optionalLast4,
   currency: moneyCurrencySchema.default("USD"),
 });
@@ -172,7 +173,16 @@ export const finUpdateCardSchema = z.object({
   dueDay: optionalDayOfMonth,
   aprPct: optionalAprPct,
   minPayment: optionalMoneyCents,
+  plannedPayment: optionalMoneyCents,
   last4: optionalLast4,
+});
+
+export const finAddCardInstallmentSchema = z.object({
+  cardName: z.string().trim().min(1, "cardName is required").max(120),
+  name: z.string().trim().min(1, "name is required").max(120),
+  monthlyAmount: moneyAmountCentsSchema,
+  monthsLeft: z.coerce.number().int().min(1).max(600),
+  startDate: optionalYmd,
 });
 
 export type FinMonthSummaryInput = z.infer<typeof finMonthSummarySchema>;
@@ -187,4 +197,7 @@ export type FinAddRecurringInput = z.infer<typeof finAddRecurringSchema>;
 export type FinAddLoanInput = z.infer<typeof finAddLoanSchema>;
 export type FinAddCardInput = z.infer<typeof finAddCardSchema>;
 export type FinUpdateCardInput = z.infer<typeof finUpdateCardSchema>;
+export type FinAddCardInstallmentInput = z.infer<
+  typeof finAddCardInstallmentSchema
+>;
 export type FinMonthPlanInput = z.infer<typeof finMonthPlanSchema>;

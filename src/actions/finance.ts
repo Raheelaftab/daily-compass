@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
   finAccounts,
+  finCardInstallments,
   finCategories,
   finCategoryRules,
   finGoals,
@@ -20,6 +21,7 @@ import {
   checkBudgetAlertsForCategory,
   sendBudgetAlertsToTelegram,
 } from "@/lib/money/budget-alerts";
+import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -28,6 +30,8 @@ import {
   type RecurringType,
 } from "@/lib/money/recurring";
 import {
+  createFinCardInstallmentSchema,
+  createFinCardSchema,
   createFinCategoryRuleSchema,
   createFinCategorySchema,
   createFinGoalContributionSchema,
@@ -38,12 +42,16 @@ import {
   createFinTransactionSchema,
   deleteFinCategoryRuleSchema,
   deleteFinTransactionSchema,
+  finCardIdSchema,
+  finCardInstallmentIdSchema,
   finCategoryIdSchema,
   finGoalIdSchema,
   finLoanIdSchema,
   finRecurringIdSchema,
   importFinTransactionsSchema,
   payCreditCardSchema,
+  updateFinCardInstallmentSchema,
+  updateFinCardSchema,
   updateFinCategoryRuleSchema,
   updateFinCategorySchema,
   updateFinGoalSchema,
@@ -51,11 +59,11 @@ import {
   updateFinRecurringSchema,
   updateFinTransactionSchema,
 } from "@/lib/validators";
-import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 
 function revalidateMoneyPaths() {
   revalidatePath("/money");
   revalidatePath("/money/plan");
+  revalidatePath("/money/cards");
   revalidatePath("/money/transactions");
   revalidatePath("/money/recurring");
   revalidatePath("/money/loans");
@@ -1110,4 +1118,182 @@ async function assertCategoryExists(categoryId: number) {
     .where(eq(finCategories.id, categoryId))
     .limit(1);
   return category ?? null;
+}
+
+async function assertCreditCard(cardId: number) {
+  const [card] = await db
+    .select({ id: finAccounts.id, archived: finAccounts.archived })
+    .from(finAccounts)
+    .where(
+      and(eq(finAccounts.id, cardId), eq(finAccounts.type, "credit_card")),
+    )
+    .limit(1);
+  if (!card || card.archived) return null;
+  return card;
+}
+
+export async function createFinCard(input: unknown): Promise<ActionResult> {
+  await requireSession();
+  const parsed = createFinCardSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid card");
+  }
+  const data = parsed.data;
+
+  try {
+    await db.insert(finAccounts).values({
+      name: data.name,
+      type: "credit_card",
+      currency: data.currency,
+      openingBalanceCents: 0,
+      archived: false,
+      creditLimitCents: data.creditLimit ?? null,
+      statementDay: data.statementDay ?? null,
+      dueDay: data.dueDay ?? null,
+      aprPct: data.aprPct != null ? String(data.aprPct) : null,
+      minPaymentCents: data.minPayment ?? null,
+      plannedPaymentCents: data.plannedPayment ?? null,
+      last4: data.last4 ?? null,
+    });
+  } catch {
+    return fail("A card with that name already exists");
+  }
+
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function updateFinCard(input: unknown): Promise<ActionResult> {
+  await requireSession();
+  const parsed = updateFinCardSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid card");
+  }
+  const data = parsed.data;
+  const card = await assertCreditCard(data.id);
+  if (!card) return fail("Credit card not found");
+
+  try {
+    await db
+      .update(finAccounts)
+      .set({
+        name: data.name,
+        currency: data.currency,
+        creditLimitCents: data.creditLimit ?? null,
+        statementDay: data.statementDay ?? null,
+        dueDay: data.dueDay ?? null,
+        aprPct: data.aprPct != null ? String(data.aprPct) : null,
+        minPaymentCents: data.minPayment ?? null,
+        plannedPaymentCents: data.plannedPayment ?? null,
+        last4: data.last4 ?? null,
+      })
+      .where(eq(finAccounts.id, data.id));
+  } catch {
+    return fail("A card with that name already exists");
+  }
+
+  revalidatePath(`/money/cards/${data.id}`);
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function createFinCardInstallment(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = createFinCardInstallmentSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid installment");
+  }
+  const data = parsed.data;
+  const card = await assertCreditCard(data.cardId);
+  if (!card) return fail("Credit card not found");
+
+  await db.insert(finCardInstallments).values({
+    cardId: data.cardId,
+    name: data.name,
+    monthlyCents: data.monthlyAmount,
+    monthsLeft: data.monthsLeft,
+    startDate: data.startDate,
+    archived: false,
+  });
+
+  revalidatePath(`/money/cards/${data.cardId}`);
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function updateFinCardInstallment(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = updateFinCardInstallmentSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid installment");
+  }
+  const data = parsed.data;
+  const [existing] = await db
+    .select()
+    .from(finCardInstallments)
+    .where(eq(finCardInstallments.id, data.id))
+    .limit(1);
+  if (!existing) return fail("Installment not found");
+
+  await db
+    .update(finCardInstallments)
+    .set({
+      name: data.name,
+      monthlyCents: data.monthlyAmount,
+      monthsLeft: data.monthsLeft,
+      startDate: data.startDate,
+      ...(data.archived != null ? { archived: data.archived } : {}),
+    })
+    .where(eq(finCardInstallments.id, data.id));
+
+  revalidatePath(`/money/cards/${existing.cardId}`);
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function archiveFinCardInstallment(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = finCardInstallmentIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid installment");
+  }
+  const [existing] = await db
+    .select()
+    .from(finCardInstallments)
+    .where(eq(finCardInstallments.id, parsed.data.id))
+    .limit(1);
+  if (!existing) return fail("Installment not found");
+
+  await db
+    .update(finCardInstallments)
+    .set({ archived: true })
+    .where(eq(finCardInstallments.id, parsed.data.id));
+
+  revalidatePath(`/money/cards/${existing.cardId}`);
+  revalidateMoneyPaths();
+  return ok();
+}
+
+export async function archiveFinCard(input: unknown): Promise<ActionResult> {
+  await requireSession();
+  const parsed = finCardIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid card");
+  }
+  const card = await assertCreditCard(parsed.data.id);
+  if (!card) return fail("Credit card not found");
+
+  await db
+    .update(finAccounts)
+    .set({ archived: true })
+    .where(eq(finAccounts.id, parsed.data.id));
+
+  revalidateMoneyPaths();
+  return ok();
 }

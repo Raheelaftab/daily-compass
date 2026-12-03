@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, ilike, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
 import {
   finAccounts,
+  finCardInstallments,
   finCategories,
   finLoans,
   finRecurring,
@@ -38,6 +39,7 @@ import { getMonthPlan } from "@/lib/money/plan-queries";
 
 import type {
   FinAddCardInput,
+  FinAddCardInstallmentInput,
   FinAddCategoryInput,
   FinAddLoanInput,
   FinAddLoanPaymentInput,
@@ -682,7 +684,8 @@ export async function finMonthPlan(input: FinMonthPlanInput) {
       last4: row.last4,
       dueDate: row.dueDate,
       status: row.status,
-      minPayment: moneyPayload(row.amountCents, row.currency),
+      paymentDue: moneyPayload(row.amountCents, row.currency),
+      balanceOwed: moneyPayload(row.balanceOwedCents, row.currency),
       amountUsd: moneyPayload(row.amountUsdCents),
     })),
     loans: plan.loans.map((row) => ({
@@ -734,6 +737,18 @@ export async function finListCards() {
         card.minPaymentCents != null
           ? moneyPayload(card.minPaymentCents, card.currency)
           : null,
+      plannedPayment: moneyPayload(
+        card.effectivePlannedPaymentCents,
+        card.currency,
+      ),
+      paymentDue: moneyPayload(card.paymentDueCents, card.currency),
+      installments: card.installments.map((inst) => ({
+        id: inst.id,
+        name: inst.name,
+        monthly: moneyPayload(inst.monthlyCents, card.currency),
+        monthsLeft: inst.monthsLeft,
+        startDate: inst.startDate,
+      })),
     })),
   };
 }
@@ -766,6 +781,7 @@ export async function finAddCard(input: FinAddCardInput) {
       dueDay: input.dueDay ?? null,
       aprPct: input.aprPct != null ? String(input.aprPct) : null,
       minPaymentCents: input.minPayment ?? null,
+      plannedPaymentCents: input.plannedPayment ?? null,
       last4: input.last4 ?? null,
     })
     .returning({ id: finAccounts.id, name: finAccounts.name });
@@ -779,6 +795,10 @@ export async function finAddCard(input: FinAddCardInput) {
         ? moneyPayload(input.creditLimit, input.currency)
         : null,
     dueDay: input.dueDay ?? null,
+    plannedPayment:
+      input.plannedPayment != null
+        ? moneyPayload(input.plannedPayment, input.currency)
+        : null,
     last4: input.last4 ?? null,
   };
 }
@@ -808,6 +828,9 @@ export async function finUpdateCard(input: FinUpdateCardInput) {
     patch.aprPct = input.aprPct != null ? String(input.aprPct) : null;
   }
   if (input.minPayment !== undefined) patch.minPaymentCents = input.minPayment;
+  if (input.plannedPayment !== undefined) {
+    patch.plannedPaymentCents = input.plannedPayment;
+  }
   if (input.last4 !== undefined) patch.last4 = input.last4;
 
   if (Object.keys(patch).length === 0) {
@@ -823,6 +846,7 @@ export async function finUpdateCard(input: FinUpdateCardInput) {
       name: finAccounts.name,
       creditLimitCents: finAccounts.creditLimitCents,
       dueDay: finAccounts.dueDay,
+      plannedPaymentCents: finAccounts.plannedPaymentCents,
       last4: finAccounts.last4,
     });
 
@@ -834,7 +858,59 @@ export async function finUpdateCard(input: FinUpdateCardInput) {
         ? moneyPayload(updated.creditLimitCents)
         : null,
     dueDay: updated.dueDay,
+    plannedPayment:
+      updated.plannedPaymentCents != null
+        ? moneyPayload(updated.plannedPaymentCents)
+        : null,
     last4: updated.last4,
+  };
+}
+
+export async function finAddCardInstallment(
+  input: FinAddCardInstallmentInput,
+) {
+  const [card] = await db
+    .select()
+    .from(finAccounts)
+    .where(
+      and(
+        ilike(finAccounts.name, input.cardName),
+        eq(finAccounts.type, "credit_card"),
+        eq(finAccounts.archived, false),
+      ),
+    )
+    .limit(1);
+  if (!card) {
+    throw new McpToolError(`Credit card "${input.cardName}" not found`);
+  }
+
+  const startDate = input.startDate ?? todayStr();
+  const [inserted] = await db
+    .insert(finCardInstallments)
+    .values({
+      cardId: card.id,
+      name: input.name,
+      monthlyCents: input.monthlyAmount,
+      monthsLeft: input.monthsLeft,
+      startDate,
+      archived: false,
+    })
+    .returning({
+      id: finCardInstallments.id,
+      name: finCardInstallments.name,
+      monthlyCents: finCardInstallments.monthlyCents,
+      monthsLeft: finCardInstallments.monthsLeft,
+      startDate: finCardInstallments.startDate,
+    });
+
+  return {
+    id: inserted.id,
+    cardId: card.id,
+    cardName: card.name,
+    name: inserted.name,
+    monthly: moneyPayload(inserted.monthlyCents, card.currency),
+    monthsLeft: inserted.monthsLeft,
+    startDate: inserted.startDate,
   };
 }
 

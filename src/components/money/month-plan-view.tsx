@@ -61,10 +61,13 @@ function TimelineRow({
           {item.kind === "bill"
             ? "Fixed bill"
             : item.kind === "card"
-              ? "Card minimum"
+              ? "Card payment"
               : "Loan payment"}{" "}
           · due {formatShortDate(item.dueDate)} ·{" "}
           {formatMoney(item.amountCents, item.currency)}
+          {item.kind === "card"
+            ? ` · balance ${formatMoney(item.balanceOwedCents, item.currency)}`
+            : ""}
         </p>
         <p
           className={cn(
@@ -181,7 +184,7 @@ export function MonthPlanView({ data }: MonthPlanViewProps) {
         <CardHeader>
           <CardTitle>Due this month</CardTitle>
           <CardDescription>
-            Bills, card minimums, and loan payments · overdue first
+            Bills, card payments, and loans · overdue first
           </CardDescription>
         </CardHeader>
         <CardContent>
