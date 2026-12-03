@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { MonthPlanView } from "@/components/money/month-plan-view";
 import { isMonthKey } from "@/lib/dates";
 import { getMonthPlan } from "@/lib/money/plan-queries";
+import { getSavedMonthPlan } from "@/lib/money/saved-plan-queries";
 
 type PageProps = {
   searchParams: Promise<{ month?: string }>;
@@ -15,7 +16,10 @@ async function MonthPlanContent({ searchParams }: PageProps) {
   const month =
     params.month && isMonthKey(params.month) ? params.month : undefined;
   const data = await getMonthPlan(month);
-  return <MonthPlanView data={data} />;
+  // Written plan is optional; never let it break the plan page (e.g. before
+  // the fin_month_plans migration has been applied).
+  const savedPlan = await getSavedMonthPlan(data.month).catch(() => null);
+  return <MonthPlanView data={data} savedPlan={savedPlan} />;
 }
 
 export default function MoneyPlanPage(props: PageProps) {

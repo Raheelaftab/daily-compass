@@ -15,6 +15,7 @@ export type FinLoanRow = {
   startDate: string | null;
   interestRatePct: string | null;
   plannedMonthlyPaymentCents: number | null;
+  dueDay: number | null;
   active: boolean;
   notes: string | null;
   derived: LoanDerived;
@@ -54,6 +55,7 @@ export async function listFinLoans(options?: {
       startDate: row.startDate,
       interestRatePct: row.interestRatePct,
       plannedMonthlyPaymentCents: row.plannedMonthlyPaymentCents,
+      dueDay: row.dueDay,
       active: row.active,
       notes: row.notes,
       derived,
@@ -103,6 +105,7 @@ export async function getFinLoanDetail(loanId: number): Promise<{
       startDate: row.startDate,
       interestRatePct: row.interestRatePct,
       plannedMonthlyPaymentCents: row.plannedMonthlyPaymentCents,
+      dueDay: row.dueDay,
       active: row.active,
       notes: row.notes,
       derived,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   cardPaymentDueCents,
+  isPayInFullCard,
   creditCardAvailableCents,
   creditCardBalanceOwedCents,
   creditCardUtilizationPercent,
@@ -55,6 +56,49 @@ describe("cardPaymentDueCents", () => {
         installmentsMonthlyCents: 8_000,
       }),
     ).toBe(28_000);
+  });
+
+  it("uses the live balance for pay-in-full cards (no plan, min, or installments)", () => {
+    expect(
+      cardPaymentDueCents({
+        plannedPaymentCents: null,
+        minPaymentCents: null,
+        installmentsMonthlyCents: 0,
+        payInFullCents: 217_837,
+      }),
+    ).toBe(217_837);
+    expect(
+      cardPaymentDueCents({
+        plannedPaymentCents: null,
+        minPaymentCents: null,
+        installmentsMonthlyCents: 0,
+      }),
+    ).toBe(0);
+  });
+
+  it("ignores the balance when an installment or plan exists", () => {
+    expect(
+      cardPaymentDueCents({
+        plannedPaymentCents: null,
+        minPaymentCents: null,
+        installmentsMonthlyCents: 11_400,
+        payInFullCents: 160_199,
+      }),
+    ).toBe(11_400);
+    expect(
+      isPayInFullCard({
+        plannedPaymentCents: null,
+        minPaymentCents: 10_000,
+        installmentsMonthlyCents: 0,
+      }),
+    ).toBe(false);
+    expect(
+      isPayInFullCard({
+        plannedPaymentCents: null,
+        minPaymentCents: null,
+        installmentsMonthlyCents: 0,
+      }),
+    ).toBe(true);
   });
 });
 

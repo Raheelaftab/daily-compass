@@ -16,7 +16,7 @@ import {
   monthStart,
   todayStr,
 } from "@/lib/dates";
-import { cardPaymentDueCents } from "@/lib/money/cards";
+import { cardPaymentDueCents, isPayInFullCard } from "@/lib/money/cards";
 import { convertAmountToUsdCents } from "@/lib/money/fx";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -314,12 +314,24 @@ export async function getMonthPlan(
   for (const account of cardAccounts) {
     const dueDate =
       account.dueDay != null ? dueDateInMonth(month, account.dueDay) : to;
-    const paid = (transferByCard.get(account.id) ?? 0) > 0;
-    const amountCents = cardPaymentDueCents({
+    const paidThisMonthCents = transferByCard.get(account.id) ?? 0;
+    const paymentInputs = {
       plannedPaymentCents: account.plannedPaymentCents,
       minPaymentCents: account.minPaymentCents,
       installmentsMonthlyCents: installmentsByCard.get(account.id) ?? 0,
+    };
+    const payInFull = isPayInFullCard(paymentInputs);
+    const balanceOwedCents = balanceById.get(account.id) ?? 0;
+    // Pay-in-full cards: due = live balance + whatever was already paid this
+    // month (so a paid card still shows what it cost). Transfers are USD cents;
+    // cards are USD in practice.
+    const amountCents = cardPaymentDueCents({
+      ...paymentInputs,
+      payInFullCents: balanceOwedCents + paidThisMonthCents,
     });
+    const paid = payInFull
+      ? paidThisMonthCents > 0 && balanceOwedCents === 0
+      : paidThisMonthCents > 0;
     const amountUsdCents = convertAmountToUsdCents(
       amountCents,
       account.currency,
@@ -337,7 +349,7 @@ export async function getMonthPlan(
       status: planItemStatus({ paid, dueDate, today }),
       accountId: account.id,
       last4: account.last4,
-      balanceOwedCents: balanceById.get(account.id) ?? 0,
+      balanceOwedCents,
     });
   }
 
@@ -354,7 +366,8 @@ export async function getMonthPlan(
   for (const loan of loanRows) {
     const planned = loan.plannedMonthlyPaymentCents;
     if (planned == null || planned <= 0) continue;
-    const dueDate = to; // no loan due-day field — end of month
+    const dueDate =
+      loan.dueDay != null ? dueDateInMonth(month, loan.dueDay) : to;
     const paidUsd = paidByLoan.get(loan.id) ?? 0;
     const paid = paidUsd > 0;
     const amountUsdCents = convertAmountToUsdCents(

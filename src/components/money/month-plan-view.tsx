@@ -7,6 +7,7 @@ import { markFinRecurringPaid } from "@/actions/finance";
 import { MoneySubnav } from "@/components/money/money-subnav";
 import { MonthPicker } from "@/components/money/month-picker";
 import { ProgressBar } from "@/components/money/progress-bar";
+import { SavedPlanCard } from "@/components/money/saved-plan-card";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,10 +24,12 @@ import type {
   MonthPlanData,
   PlanTimelineItem,
 } from "@/lib/money/plan-queries";
+import type { SavedMonthPlan } from "@/lib/money/saved-plan-queries";
 import { cn } from "@/lib/utils";
 
 type MonthPlanViewProps = {
   data: MonthPlanData;
+  savedPlan?: SavedMonthPlan | null;
 };
 
 function statusLabel(status: PlanItemStatus): string {
@@ -95,7 +98,7 @@ function TimelineRow({
   );
 }
 
-export function MonthPlanView({ data }: MonthPlanViewProps) {
+export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
   const [pending, startTransition] = useTransition();
   const { totals } = data;
 
@@ -179,6 +182,13 @@ export function MonthPlanView({ data }: MonthPlanViewProps) {
           ) : null}
         </Card>
       </div>
+
+      {savedPlan ? (
+        <SavedPlanCard
+          content={savedPlan.content}
+          updatedAt={savedPlan.updatedAt}
+        />
+      ) : null}
 
       <Card>
         <CardHeader>

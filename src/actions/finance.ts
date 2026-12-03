@@ -560,6 +560,7 @@ export async function createFinLoan(input: unknown): Promise<ActionResult> {
     interestRatePct:
       data.interestRatePct == null ? null : String(data.interestRatePct),
     plannedMonthlyPaymentCents: data.plannedMonthlyPayment,
+    dueDay: data.dueDay,
     active: true,
     notes: data.notes,
   });
@@ -600,6 +601,7 @@ export async function updateFinLoan(input: unknown): Promise<ActionResult> {
       interestRatePct:
         data.interestRatePct == null ? null : String(data.interestRatePct),
       plannedMonthlyPaymentCents: data.plannedMonthlyPayment,
+      dueDay: data.dueDay,
       notes: data.notes,
       ...(data.active !== undefined ? { active: data.active } : {}),
     })

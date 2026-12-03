@@ -71,7 +71,8 @@ const optionalMoneyCents = z
   .union([z.string(), z.number(), z.null()])
   .optional()
   .transform((value, ctx) => {
-    if (value === "" || value == null) return null;
+    if (value === undefined) return undefined;
+    if (value === "" || value === null) return null;
     const parsed = moneyAmountCentsSchema.safeParse(value);
     if (!parsed.success) {
       ctx.addIssue({
@@ -100,23 +101,12 @@ export const finAddRecurringSchema = z.object({
   categoryName: z.string().trim().min(1).optional(),
 });
 
-export const finAddLoanSchema = z.object({
-  name: z.string().trim().min(1, "name is required").max(120),
-  lender: z
-    .union([z.literal(""), z.string().trim().max(200)])
-    .optional()
-    .transform((value) => (value === "" || value == null ? null : value)),
-  principal: moneyAmountCentsSchema,
-  currency: moneyCurrencySchema.default("USD"),
-  startDate: optionalYmd,
-  plannedMonthlyPayment: optionalMoneyCents,
-});
-
 const optionalDayOfMonth = z
   .union([z.string(), z.number(), z.null()])
   .optional()
   .transform((value, ctx) => {
-    if (value === "" || value == null) return null;
+    if (value === undefined) return undefined;
+    if (value === "" || value === null) return null;
     const n = typeof value === "number" ? value : Number(value);
     if (!Number.isInteger(n) || n < 1 || n > 31) {
       ctx.addIssue({ code: "custom", message: "Day must be 1–31" });
@@ -129,7 +119,8 @@ const optionalAprPct = z
   .union([z.string(), z.number(), z.null()])
   .optional()
   .transform((value, ctx) => {
-    if (value === "" || value == null) return null;
+    if (value === undefined) return undefined;
+    if (value === "" || value === null) return null;
     const n = typeof value === "number" ? value : Number(value);
     if (!Number.isFinite(n) || n < 0 || n > 100) {
       ctx.addIssue({ code: "custom", message: "Invalid APR" });
@@ -145,7 +136,42 @@ const optionalLast4 = z
     z.null(),
   ])
   .optional()
-  .transform((value) => (value === "" || value == null ? null : value));
+  .transform((value) =>
+    value === undefined ? undefined : value === "" || value === null ? null : value,
+  );
+
+/**
+ * Amount already owed on a card (dollars, ≥ 0). Stored as a negative
+ * openingBalanceCents so it counts toward balance owed but never as spending.
+ */
+const optionalOwedCents = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined) return undefined;
+    if (value === "" || value === null) return null;
+    if (Number(value) === 0) return 0;
+    const parsed = moneyAmountCentsSchema.safeParse(value);
+    if (!parsed.success) {
+      ctx.addIssue({ code: "custom", message: "Invalid opening balance" });
+      return z.NEVER;
+    }
+    return parsed.data;
+  });
+
+export const finAddLoanSchema = z.object({
+  name: z.string().trim().min(1, "name is required").max(120),
+  lender: z
+    .union([z.literal(""), z.string().trim().max(200)])
+    .optional()
+    .transform((value) => (value === "" || value == null ? null : value)),
+  principal: moneyAmountCentsSchema,
+  currency: moneyCurrencySchema.default("USD"),
+  startDate: optionalYmd,
+  plannedMonthlyPayment: optionalMoneyCents,
+  dueDay: optionalDayOfMonth,
+  interestRatePct: optionalAprPct,
+});
 
 export const finMonthPlanSchema = z.object({
   month: monthKeySchema,
@@ -162,6 +188,7 @@ export const finAddCardSchema = z.object({
   minPayment: optionalMoneyCents,
   plannedPayment: optionalMoneyCents,
   last4: optionalLast4,
+  openingBalance: optionalOwedCents,
   currency: moneyCurrencySchema.default("USD"),
 });
 
@@ -175,6 +202,7 @@ export const finUpdateCardSchema = z.object({
   minPayment: optionalMoneyCents,
   plannedPayment: optionalMoneyCents,
   last4: optionalLast4,
+  openingBalance: optionalOwedCents,
 });
 
 export const finAddCardInstallmentSchema = z.object({
@@ -183,6 +211,53 @@ export const finAddCardInstallmentSchema = z.object({
   monthlyAmount: moneyAmountCentsSchema,
   monthsLeft: z.coerce.number().int().min(1).max(600),
   startDate: optionalYmd,
+});
+
+/** Patch a loan by name. Omitted fields are left unchanged; null clears. */
+export const finUpdateLoanSchema = z.object({
+  name: z.string().trim().min(1, "name is required").max(120),
+  newName: z.string().trim().min(1).max(120).optional(),
+  lender: z
+    .union([z.literal(""), z.string().trim().max(200), z.null()])
+    .optional()
+    .transform((value) =>
+      value === undefined ? undefined : value === "" || value === null ? null : value,
+    ),
+  plannedMonthlyPayment: optionalMoneyCents,
+  dueDay: optionalDayOfMonth,
+  interestRatePct: optionalAprPct,
+  notes: z
+    .union([z.literal(""), z.string().trim().max(500), z.null()])
+    .optional()
+    .transform((value) =>
+      value === undefined ? undefined : value === "" || value === null ? null : value,
+    ),
+  active: z.boolean().optional(),
+});
+
+/** Patch a recurring item by id (preferred) or exact name. */
+export const finUpdateRecurringSchema = z.object({
+  id: z.coerce.number().int().positive().optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  newName: z.string().trim().min(1).max(120).optional(),
+  amount: moneyAmountCentsSchema.optional(),
+  cycle: z.enum(["weekly", "monthly", "quarterly", "yearly"]).optional(),
+  nextDate: ymdDateSchema.optional(),
+  categoryName: z.string().trim().min(1).optional(),
+  active: z.boolean().optional(),
+});
+
+export const finSaveMonthPlanSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, "Month must be YYYY-MM"),
+  content: z
+    .string()
+    .trim()
+    .min(1, "content is required")
+    .max(20000, "content must be ≤ 20,000 characters"),
+});
+
+export const finGetSavedMonthPlanSchema = z.object({
+  month: monthKeySchema,
 });
 
 export type FinMonthSummaryInput = z.infer<typeof finMonthSummarySchema>;
@@ -201,3 +276,9 @@ export type FinAddCardInstallmentInput = z.infer<
   typeof finAddCardInstallmentSchema
 >;
 export type FinMonthPlanInput = z.infer<typeof finMonthPlanSchema>;
+export type FinUpdateLoanInput = z.infer<typeof finUpdateLoanSchema>;
+export type FinUpdateRecurringInput = z.infer<typeof finUpdateRecurringSchema>;
+export type FinSaveMonthPlanInput = z.infer<typeof finSaveMonthPlanSchema>;
+export type FinGetSavedMonthPlanInput = z.infer<
+  typeof finGetSavedMonthPlanSchema
+>;

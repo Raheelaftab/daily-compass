@@ -10,6 +10,10 @@ import {
   finTransactions,
 } from "@/db/schema";
 import {
+  getSavedMonthPlan,
+  upsertSavedMonthPlan,
+} from "@/lib/money/saved-plan-queries";
+import {
   addMonths,
   currentMonthKey,
   isMonthKey,
@@ -45,6 +49,10 @@ import type {
   FinAddLoanPaymentInput,
   FinAddRecurringInput,
   FinAddTransactionInput,
+  FinGetSavedMonthPlanInput,
+  FinSaveMonthPlanInput,
+  FinUpdateLoanInput,
+  FinUpdateRecurringInput,
   FinListCategoriesInput,
   FinListRecurringInput,
   FinListTransactionsInput,
@@ -369,7 +377,15 @@ export async function finListLoans() {
       id: loan.id,
       name: loan.name,
       direction: loan.direction,
+      lender: loan.lender,
       remaining: moneyPayload(loan.derived.remainingCents, loan.currency),
+      plannedMonthlyPayment:
+        loan.plannedMonthlyPaymentCents != null
+          ? moneyPayload(loan.plannedMonthlyPaymentCents, loan.currency)
+          : null,
+      dueDay: loan.dueDay,
+      interestRatePct:
+        loan.interestRatePct != null ? Number(loan.interestRatePct) : null,
       paidPercent: loan.derived.paidPercent,
       projectedPayoffMonth: loan.derived.projectedPayoffMonth,
     })),
@@ -639,6 +655,9 @@ export async function finAddLoan(input: FinAddLoanInput) {
       fxRateToUsd: String(rate),
       startDate: input.startDate ?? null,
       plannedMonthlyPaymentCents: input.plannedMonthlyPayment ?? null,
+      dueDay: input.dueDay ?? null,
+      interestRatePct:
+        input.interestRatePct != null ? String(input.interestRatePct) : null,
       active: true,
     })
     .returning({ id: finLoans.id });
@@ -653,6 +672,7 @@ export async function finAddLoan(input: FinAddLoanInput) {
       input.plannedMonthlyPayment != null
         ? moneyPayload(input.plannedMonthlyPayment, input.currency)
         : null,
+    dueDay: input.dueDay ?? null,
   };
 }
 
@@ -774,7 +794,7 @@ export async function finAddCard(input: FinAddCardInput) {
       name: input.name,
       type: "credit_card",
       currency: input.currency,
-      openingBalanceCents: 0,
+      openingBalanceCents: input.openingBalance ? -input.openingBalance : 0,
       archived: false,
       creditLimitCents: input.creditLimit ?? null,
       statementDay: input.statementDay ?? null,
@@ -832,6 +852,11 @@ export async function finUpdateCard(input: FinUpdateCardInput) {
     patch.plannedPaymentCents = input.plannedPayment;
   }
   if (input.last4 !== undefined) patch.last4 = input.last4;
+  if (input.openingBalance !== undefined) {
+    patch.openingBalanceCents = input.openingBalance
+      ? -input.openingBalance
+      : 0;
+  }
 
   if (Object.keys(patch).length === 0) {
     throw new McpToolError("No fields to update");
@@ -847,12 +872,24 @@ export async function finUpdateCard(input: FinUpdateCardInput) {
       creditLimitCents: finAccounts.creditLimitCents,
       dueDay: finAccounts.dueDay,
       plannedPaymentCents: finAccounts.plannedPaymentCents,
+      minPaymentCents: finAccounts.minPaymentCents,
+      aprPct: finAccounts.aprPct,
+      openingBalanceCents: finAccounts.openingBalanceCents,
       last4: finAccounts.last4,
     });
 
   return {
     id: updated.id,
     name: updated.name,
+    updatedFields: Object.keys(patch),
+    minPayment:
+      updated.minPaymentCents != null
+        ? moneyPayload(updated.minPaymentCents)
+        : null,
+    aprPct: updated.aprPct != null ? Number(updated.aprPct) : null,
+    openingBalanceOwed: moneyPayload(
+      Math.max(0, -updated.openingBalanceCents),
+    ),
     creditLimit:
       updated.creditLimitCents != null
         ? moneyPayload(updated.creditLimitCents)
@@ -916,4 +953,147 @@ export async function finAddCardInstallment(
 
 export function isMcpFinanceEnabled(): boolean {
   return process.env.MCP_FINANCE_ENABLED?.trim() === "true";
+}
+
+export async function finUpdateLoan(input: FinUpdateLoanInput) {
+  const [loan] = await db
+    .select()
+    .from(finLoans)
+    .where(ilike(finLoans.name, input.name))
+    .limit(1);
+  if (!loan) throw new McpToolError(`Loan not found: ${input.name}`);
+
+  const patch: Partial<typeof finLoans.$inferInsert> = {};
+  if (input.newName) patch.name = input.newName;
+  if (input.lender !== undefined) patch.lender = input.lender;
+  if (input.plannedMonthlyPayment !== undefined) {
+    patch.plannedMonthlyPaymentCents = input.plannedMonthlyPayment;
+  }
+  if (input.dueDay !== undefined) patch.dueDay = input.dueDay;
+  if (input.interestRatePct !== undefined) {
+    patch.interestRatePct =
+      input.interestRatePct != null ? String(input.interestRatePct) : null;
+  }
+  if (input.notes !== undefined) patch.notes = input.notes;
+  if (input.active !== undefined) patch.active = input.active;
+
+  if (Object.keys(patch).length === 0) {
+    throw new McpToolError("No fields to update");
+  }
+
+  const [updated] = await db
+    .update(finLoans)
+    .set(patch)
+    .where(eq(finLoans.id, loan.id))
+    .returning();
+
+  return {
+    id: updated.id,
+    name: updated.name,
+    updatedFields: Object.keys(patch),
+    lender: updated.lender,
+    plannedMonthlyPayment:
+      updated.plannedMonthlyPaymentCents != null
+        ? moneyPayload(updated.plannedMonthlyPaymentCents, updated.currency)
+        : null,
+    dueDay: updated.dueDay,
+    interestRatePct:
+      updated.interestRatePct != null ? Number(updated.interestRatePct) : null,
+    active: updated.active,
+  };
+}
+
+export async function finUpdateRecurring(input: FinUpdateRecurringInput) {
+  if (input.id == null && !input.name) {
+    throw new McpToolError("id or name is required");
+  }
+  const [item] = await db
+    .select()
+    .from(finRecurring)
+    .where(
+      input.id != null
+        ? eq(finRecurring.id, input.id)
+        : ilike(finRecurring.name, input.name!),
+    )
+    .limit(1);
+  if (!item) {
+    throw new McpToolError(
+      `Recurring item not found: ${input.id ?? input.name}`,
+    );
+  }
+
+  const patch: Partial<typeof finRecurring.$inferInsert> = {};
+  if (input.newName) patch.name = input.newName;
+  if (input.amount !== undefined) patch.amountCents = input.amount;
+  if (input.cycle !== undefined) patch.cycle = input.cycle;
+  if (input.nextDate !== undefined) {
+    patch.nextDate = input.nextDate;
+    patch.lastRemindedFor = null;
+  }
+  if (input.active !== undefined) patch.active = input.active;
+  if (input.categoryName) {
+    const [category] = await db
+      .select({ id: finCategories.id })
+      .from(finCategories)
+      .where(
+        and(
+          ilike(finCategories.name, input.categoryName),
+          eq(finCategories.kind, item.kind),
+          eq(finCategories.archived, false),
+        ),
+      )
+      .limit(1);
+    if (!category) {
+      throw new McpToolError(
+        `Category "${input.categoryName}" not found for kind ${item.kind}`,
+      );
+    }
+    patch.categoryId = category.id;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    throw new McpToolError("No fields to update");
+  }
+
+  const [updated] = await db
+    .update(finRecurring)
+    .set(patch)
+    .where(eq(finRecurring.id, item.id))
+    .returning();
+
+  return {
+    id: updated.id,
+    name: updated.name,
+    updatedFields: Object.keys(patch).filter((k) => k !== "lastRemindedFor"),
+    type: updated.type,
+    cycle: updated.cycle,
+    nextDate: updated.nextDate,
+    active: updated.active,
+    amount: moneyPayload(updated.amountCents, updated.currency),
+  };
+}
+
+export async function finSaveMonthPlan(input: FinSaveMonthPlanInput) {
+  if (!isMonthKey(input.month)) {
+    throw new McpToolError("month must be YYYY-MM");
+  }
+  const saved = await upsertSavedMonthPlan(input.month, input.content);
+  return {
+    month: saved.month,
+    characters: saved.content.length,
+    updatedAt: saved.updatedAt,
+    viewAt: `/money/plan?month=${saved.month}`,
+  };
+}
+
+export async function finGetSavedMonthPlan(input: FinGetSavedMonthPlanInput) {
+  const month =
+    input.month && isMonthKey(input.month) ? input.month : currentMonthKey();
+  const saved = await getSavedMonthPlan(month);
+  return {
+    month,
+    saved: saved != null,
+    content: saved?.content ?? null,
+    updatedAt: saved?.updatedAt ?? null,
+  };
 }
