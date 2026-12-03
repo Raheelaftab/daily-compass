@@ -560,3 +560,13 @@ export const finCardInstallmentIdSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+
+/** Written month plan (markdown) saved from /money/plan. */
+export const saveFinMonthPlanSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, "Month must be YYYY-MM"),
+  content: z
+    .string()
+    .trim()
+    .min(1, "Plan can't be empty")
+    .max(20000, "Plan must be 20,000 characters or fewer"),
+});

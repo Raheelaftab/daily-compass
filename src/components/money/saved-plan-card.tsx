@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 type SavedPlanCardProps = {
   content: string;
   updatedAt: Date | string | null;
+  /** e.g. the Edit plan button */
+  action?: ReactNode;
 };
 
 type Block =
@@ -136,17 +138,26 @@ function formatUpdated(value: Date | string | null): string | null {
   });
 }
 
-export function SavedPlanCard({ content, updatedAt }: SavedPlanCardProps) {
+export function SavedPlanCard({
+  content,
+  updatedAt,
+  action,
+}: SavedPlanCardProps) {
   const blocks = parsePlanMarkdown(content);
   const updated = formatUpdated(updatedAt);
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>📋 Plan to follow</CardTitle>
-        <CardDescription>
-          Written plan{updated ? ` · updated ${updated}` : ""}
-        </CardDescription>
+      <CardHeader className="flex flex-row items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <CardTitle>📋 Plan to follow</CardTitle>
+          <CardDescription>
+            {blocks.length > 0
+              ? `Written plan${updated ? ` · updated ${updated}` : ""}`
+              : "No written plan for this month yet"}
+          </CardDescription>
+        </div>
+        {action}
       </CardHeader>
       <CardContent className="space-y-3 text-sm leading-relaxed text-muted-foreground">
         {blocks.map((block, idx) => {

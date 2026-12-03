@@ -57,8 +57,10 @@ import {
   updateFinGoalSchema,
   updateFinLoanSchema,
   updateFinRecurringSchema,
+  saveFinMonthPlanSchema,
   updateFinTransactionSchema,
 } from "@/lib/validators";
+import { upsertSavedMonthPlan } from "@/lib/money/saved-plan-queries";
 
 function revalidateMoneyPaths() {
   revalidatePath("/money");
@@ -1297,5 +1299,20 @@ export async function archiveFinCard(input: unknown): Promise<ActionResult> {
     .where(eq(finAccounts.id, parsed.data.id));
 
   revalidateMoneyPaths();
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Written month plan (also saved by Claude via MCP fin_save_month_plan)
+// ---------------------------------------------------------------------------
+
+export async function saveFinMonthPlan(input: unknown): Promise<ActionResult> {
+  await requireSession();
+  const parsed = saveFinMonthPlanSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid plan");
+  }
+  await upsertSavedMonthPlan(parsed.data.month, parsed.data.content);
+  revalidatePath("/money/plan");
   return ok();
 }

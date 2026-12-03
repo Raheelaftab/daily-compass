@@ -8,6 +8,7 @@ import { MoneySubnav } from "@/components/money/money-subnav";
 import { MonthPicker } from "@/components/money/month-picker";
 import { ProgressBar } from "@/components/money/progress-bar";
 import { SavedPlanCard } from "@/components/money/saved-plan-card";
+import { SavedPlanEditor } from "@/components/money/saved-plan-editor";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -183,12 +184,16 @@ export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
         </Card>
       </div>
 
-      {savedPlan ? (
-        <SavedPlanCard
-          content={savedPlan.content}
-          updatedAt={savedPlan.updatedAt}
-        />
-      ) : null}
+      <SavedPlanCard
+        content={savedPlan?.content ?? ""}
+        updatedAt={savedPlan?.updatedAt ?? null}
+        action={
+          <SavedPlanEditor
+            month={data.month}
+            initialContent={savedPlan?.content ?? ""}
+          />
+        }
+      />
 
       <Card>
         <CardHeader>
