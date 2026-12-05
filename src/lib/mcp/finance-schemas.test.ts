@@ -143,6 +143,28 @@ describe("fin_month_plan schema", () => {
   });
 });
 
+describe("fin_mark_bill_paid schema", () => {
+  it("requires id or name and accepts optional date and account", async () => {
+    const { finMarkBillPaidSchema } = await import("./finance-schemas");
+    expect(finMarkBillPaidSchema.safeParse({}).success).toBe(false);
+    const byId = finMarkBillPaidSchema.parse({
+      id: "1",
+      date: "2026-12-04",
+      accountName: "Checking",
+    });
+    expect(byId.id).toBe(1);
+    expect(byId.date).toBe("2026-12-04");
+    expect(byId.accountName).toBe("Checking");
+    const byName = finMarkBillPaidSchema.parse({ name: "Rent" });
+    expect(byName.name).toBe("Rent");
+    expect(byName.date).toBeUndefined();
+    expect(
+      finMarkBillPaidSchema.safeParse({ name: "Rent", date: "12/04/2026" })
+        .success,
+    ).toBe(false);
+  });
+});
+
 describe("fin card schemas", () => {
   it("adds and updates cards with last4 only", async () => {
     const {

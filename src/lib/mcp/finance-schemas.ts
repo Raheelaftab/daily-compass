@@ -177,6 +177,18 @@ export const finMonthPlanSchema = z.object({
   month: monthKeySchema,
 });
 
+export const finMarkBillPaidSchema = z
+  .object({
+    id: z.coerce.number().int().positive().optional(),
+    name: z.string().trim().min(1).max(120).optional(),
+    date: optionalYmd,
+    accountName: z.string().trim().min(1).max(120).optional(),
+  })
+  .refine(
+    (data) => data.id != null || (data.name != null && data.name.length > 0),
+    { message: "id or name is required" },
+  );
+
 export const finListCardsSchema = z.object({});
 
 export const finAddCardSchema = z.object({
@@ -276,6 +288,7 @@ export type FinAddCardInstallmentInput = z.infer<
   typeof finAddCardInstallmentSchema
 >;
 export type FinMonthPlanInput = z.infer<typeof finMonthPlanSchema>;
+export type FinMarkBillPaidInput = z.infer<typeof finMarkBillPaidSchema>;
 export type FinUpdateLoanInput = z.infer<typeof finUpdateLoanSchema>;
 export type FinUpdateRecurringInput = z.infer<typeof finUpdateRecurringSchema>;
 export type FinSaveMonthPlanInput = z.infer<typeof finSaveMonthPlanSchema>;

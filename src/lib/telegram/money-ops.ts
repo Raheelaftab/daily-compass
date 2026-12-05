@@ -24,6 +24,7 @@ import {
 import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { formatMoney } from "@/lib/money/format";
+import { markBillPaid } from "@/lib/money/bill-payment";
 import { getMonthPlan } from "@/lib/money/plan-queries";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -761,30 +762,17 @@ export async function handleMoneyCallback(
     );
 
     if (parsed.type === "paid") {
-      const settings = await getOrCreateFinSettings();
-      const rate = fxRateToUsd(item.currency, settings.rates);
-      const amountUsdCents = convertAmountToUsdCents(
-        item.amountCents,
-        item.currency,
-        settings.rates,
-      );
-      await db.insert(finTransactions).values({
-        date: item.nextDate,
-        kind: item.kind,
-        amountCents: item.amountCents,
-        currency: item.currency,
-        fxRateToUsd: String(rate),
-        amountUsdCents,
-        accountId: item.accountId,
-        categoryId: item.categoryId,
-        recurringId: item.id,
-        note: item.name,
-        source: "recurring",
-      });
-      if (item.kind === "expense" && item.categoryId != null) {
-        const alerts = await checkBudgetAlertsForCategory(item.categoryId);
-        await sendBudgetAlertsToTelegram(alerts);
-      }
+      const paid = await markBillPaid({ id: item.id });
+      if (!paid.ok) return { ok: false, answerText: paid.error };
+      await db
+        .update(finRecurring)
+        .set({ lastRemindedFor: null })
+        .where(eq(finRecurring.id, item.id));
+      return {
+        ok: true,
+        answerText: "Marked paid",
+        editText: `✅ ${item.name} — paid`,
+      };
     }
 
     await db
@@ -794,11 +782,8 @@ export async function handleMoneyCallback(
 
     return {
       ok: true,
-      answerText: parsed.type === "paid" ? "Marked paid" : "Skipped",
-      editText:
-        parsed.type === "paid"
-          ? `✅ ${item.name} — paid`
-          : `⏭ ${item.name} — skipped`,
+      answerText: "Skipped",
+      editText: `⏭ ${item.name} — skipped`,
     };
   }
 

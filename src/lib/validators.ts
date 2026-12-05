@@ -268,6 +268,21 @@ export const finRecurringIdSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+const ymdSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
+
+/** Mark paid from the plan. dueDate is the occurrence row; date overrides the ledger date. */
+export const finRecurringPaidSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  date: ymdSchema.optional(),
+  dueDate: ymdSchema.optional(),
+});
+
+export const undoFinRecurringPaidSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  transactionId: z.coerce.number().int().positive(),
+  dueDate: ymdSchema,
+});
+
 const optionalNullableYmd = z
   .union([
     z.literal(""),

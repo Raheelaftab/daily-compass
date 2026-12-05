@@ -3,12 +3,16 @@
 import { useTransition } from "react";
 import { toast } from "sonner";
 
-import { markFinRecurringPaid } from "@/actions/finance";
+import {
+  markFinRecurringPaid,
+  undoFinRecurringPaid,
+} from "@/actions/finance";
 import { MoneySubnav } from "@/components/money/money-subnav";
 import { MonthPicker } from "@/components/money/month-picker";
 import { ProgressBar } from "@/components/money/progress-bar";
 import { SavedPlanCard } from "@/components/money/saved-plan-card";
 import { SavedPlanEditor } from "@/components/money/saved-plan-editor";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -43,23 +47,38 @@ function TimelineRow({
   item,
   pending,
   onMarkPaid,
+  onUndo,
 }: {
   item: PlanTimelineItem;
   pending: boolean;
-  onMarkPaid: (recurringId: number) => void;
+  onMarkPaid: (recurringId: number, dueDate: string) => void;
+  onUndo: (recurringId: number, transactionId: number, dueDate: string) => void;
 }) {
   const overdue = item.status === "overdue";
+  const paid = item.status === "paid";
+  const paidDate = item.kind === "bill" ? item.paidDate : null;
+  const undoTransactionId =
+    item.kind === "bill" && paid ? item.transactionId : null;
   return (
     <li
       className={cn(
         "flex flex-col gap-2 rounded-lg border px-3 py-3 sm:flex-row sm:items-center sm:justify-between",
         overdue && "border-red-500/40 bg-red-500/5",
+        paid && "bg-muted/50",
       )}
     >
-      <div className="min-w-0">
-        <p className={cn("font-medium", overdue && "text-red-600 dark:text-red-400")}>
-          {item.name}
-          {item.kind === "card" && item.last4 ? ` ····${item.last4}` : ""}
+      <div className={cn("min-w-0", paid && "text-muted-foreground")}>
+        <p
+          className={cn(
+            "flex flex-wrap items-center gap-2 font-medium",
+            overdue && "text-red-600 dark:text-red-400",
+          )}
+        >
+          <span>
+            {item.name}
+            {item.kind === "card" && item.last4 ? ` ····${item.last4}` : ""}
+          </span>
+          {paid ? <Badge variant="secondary">Paid</Badge> : null}
         </p>
         <p className="text-xs text-muted-foreground">
           {item.kind === "bill"
@@ -67,32 +86,49 @@ function TimelineRow({
             : item.kind === "card"
               ? "Card payment"
               : "Loan payment"}{" "}
-          · due {formatShortDate(item.dueDate)} ·{" "}
+          · due {formatShortDate(item.dueDate)}
+          {paidDate ? ` · paid ${formatShortDate(paidDate)}` : ""} ·{" "}
           {formatMoney(item.amountCents, item.currency)}
           {item.kind === "card"
             ? ` · balance ${formatMoney(item.balanceOwedCents, item.currency)}`
             : ""}
         </p>
-        <p
-          className={cn(
-            "mt-1 text-sm",
-            overdue
-              ? "text-red-600 dark:text-red-400"
-              : "text-muted-foreground",
-          )}
-        >
-          {statusLabel(item.status)}
-        </p>
+        {paid ? null : (
+          <p
+            className={cn(
+              "mt-1 text-sm",
+              overdue
+                ? "text-red-600 dark:text-red-400"
+                : "text-muted-foreground",
+            )}
+          >
+            {statusLabel(item.status)}
+          </p>
+        )}
       </div>
-      {item.kind === "bill" && item.status !== "paid" ? (
+      {item.kind === "bill" && !paid ? (
         <Button
           type="button"
           size="sm"
           className="h-11 shrink-0"
           disabled={pending}
-          onClick={() => onMarkPaid(item.recurringId)}
+          onClick={() => onMarkPaid(item.recurringId, item.dueDate)}
         >
           Mark paid
+        </Button>
+      ) : null}
+      {item.kind === "bill" && undoTransactionId != null ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-11 shrink-0"
+          disabled={pending}
+          onClick={() =>
+            onUndo(item.recurringId, undoTransactionId, item.dueDate)
+          }
+        >
+          Undo
         </Button>
       ) : null}
     </li>
@@ -103,9 +139,9 @@ export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
   const [pending, startTransition] = useTransition();
   const { totals } = data;
 
-  function onMarkPaid(recurringId: number) {
+  function onMarkPaid(recurringId: number, dueDate: string) {
     startTransition(async () => {
-      const result = await markFinRecurringPaid({ id: recurringId });
+      const result = await markFinRecurringPaid({ id: recurringId, dueDate });
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -116,6 +152,25 @@ export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
           toast.warning(alert, { duration: 10_000 });
         }
       }
+    });
+  }
+
+  function onUndo(
+    recurringId: number,
+    transactionId: number,
+    dueDate: string,
+  ) {
+    startTransition(async () => {
+      const result = await undoFinRecurringPaid({
+        id: recurringId,
+        transactionId,
+        dueDate,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Payment undone");
     });
   }
 
@@ -211,10 +266,11 @@ export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
             <ul className="space-y-2">
               {data.timeline.map((item) => (
                 <TimelineRow
-                  key={`${item.kind}-${item.id}`}
+                  key={`${item.kind}-${item.id}-${item.dueDate}`}
                   item={item}
                   pending={pending}
                   onMarkPaid={onMarkPaid}
+                  onUndo={onUndo}
                 />
               ))}
             </ul>

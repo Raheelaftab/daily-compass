@@ -182,7 +182,8 @@ Accounts, categories (with budget and fixed/variable), exchange rates, CSV impor
 
 ## 4. Recurring logic
 
-- When a recurring item is marked paid (web or Telegram), create the transaction (source `recurring`, `recurringId`) and advance `nextDate` by one cycle (use date-fns; monthly on 31st clamps to month end).
+- When a recurring item is marked paid (web, Telegram, or MCP `fin_mark_bill_paid`), create the expense (source `recurring`, `recurringId`, bill category, bill account or the checking account) and advance `nextDate` by one cycle (use date-fns; monthly on 31st clamps to month end). Optional payment date. Undo deletes that transaction and, when `nextDate` is later than the occurrence, sets `nextDate` back to the occurrence.
+- Month plan: list cycle dates in the month that are on or after `nextDate`. A date before `nextDate` is listed only when a transaction in that month pays it (`recurringId`, or same category and same amount). Do not show an unpaid occurrence before `nextDate`. Paid/Spent = paid bills + card transfers + loan payments recorded that month + budget-category spending, excluding a bill payment from budget spend so it is not counted twice.
 - `autoLog = true` items: the daily cron logs them on their `nextDate` automatically and advances.
 - Skip: advance `nextDate` without a transaction.
 
@@ -239,6 +240,7 @@ Gate all finance tools behind env `MCP_FINANCE_ENABLED=true` (if false, tools ar
 - `fin_add_card({ name, creditLimit?, statementDay?, dueDay?, aprPct?, minPayment?, last4?, currency? })`
 - `fin_update_card({ name, newName?, creditLimit?, statementDay?, dueDay?, aprPct?, minPayment?, last4? })`
 - `fin_month_plan({ month? })` → bills, card minimums, loan payments, budgets, expected vs paid totals
+- `fin_mark_bill_paid({ id? | name?, date?, accountName? })` — same mark-paid path as the plan button. No delete tools.
 - `fin_update_loan({ name, newName?, lender?, plannedMonthlyPayment?, dueDay?, interestRatePct?, notes?, active? })`
 - `fin_update_recurring({ id? | name?, newName?, amount?, cycle?, nextDate?, categoryName?, active? })`
 - `fin_save_month_plan({ month, content })` / `fin_get_saved_month_plan({ month? })` — written plan shown on `/money/plan`
@@ -304,5 +306,11 @@ Commands from §5, reminder logic inside the existing morning cron, callback but
 - [x] `fin_loans.due_day` (web form + MCP); plan uses it instead of month end.
 - [x] MCP: `fin_update_loan`, `fin_update_recurring` (pause/re-date/amount), `fin_save_month_plan`, `fin_get_saved_month_plan`.
 - [x] `fin_month_plans` table; written plan (markdown) shown on `/money/plan` as "Plan to follow".
+
+**Session 10c — Paid bills stay on the plan**
+- [x] Mark paid writes `recurringId` (category + checking account) and advances `nextDate`. Undo removes that payment and restores `nextDate`.
+- [x] Month plan keeps a paid occurrence after `nextDate` moves on (recurringId, else category + amount). Unpaid dates before `nextDate` stay hidden.
+- [x] Paid/Spent includes paid bills, card transfers, loan payments, and budget spending, without counting a bill payment twice.
+- [x] MCP `fin_mark_bill_paid` (no deletes).
 
 After Session 7: full test run, build, commit, push to `master` (no force push).

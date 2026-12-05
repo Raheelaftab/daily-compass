@@ -39,6 +39,7 @@ import { McpToolError } from "@/lib/mcp/service";
 
 import { listCreditCards } from "@/lib/money/card-queries";
 import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
+import { markBillPaid } from "@/lib/money/bill-payment";
 import { getMonthPlan } from "@/lib/money/plan-queries";
 
 import type {
@@ -56,6 +57,7 @@ import type {
   FinListCategoriesInput,
   FinListRecurringInput,
   FinListTransactionsInput,
+  FinMarkBillPaidInput,
   FinMonthPlanInput,
   FinMonthSummaryInput,
   FinSetBudgetInput,
@@ -695,6 +697,7 @@ export async function finMonthPlan(input: FinMonthPlanInput) {
       name: row.name,
       dueDate: row.dueDate,
       status: row.status,
+      paidDate: row.paidDate,
       amount: moneyPayload(row.amountCents, row.currency),
       amountUsd: moneyPayload(row.amountUsdCents),
     })),
@@ -724,6 +727,25 @@ export async function finMonthPlan(input: FinMonthPlanInput) {
       left: moneyPayload(row.leftUsdCents),
       percent: row.percent,
     })),
+  };
+}
+
+export async function finMarkBillPaid(input: FinMarkBillPaidInput) {
+  const result = await markBillPaid({
+    id: input.id,
+    name: input.name,
+    date: input.date,
+    accountName: input.accountName,
+  });
+  if (!result.ok) throw new McpToolError(result.error);
+  return {
+    id: result.id,
+    name: result.name,
+    date: result.date,
+    nextDate: result.nextDate,
+    transactionId: result.transactionId,
+    accountName: result.accountName,
+    alerts: result.alerts,
   };
 }
 

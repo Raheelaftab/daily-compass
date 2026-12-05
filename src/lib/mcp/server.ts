@@ -18,6 +18,7 @@ import {
   finListLoansSchema,
   finListRecurringSchema,
   finListTransactionsSchema,
+  finMarkBillPaidSchema,
   finMonthPlanSchema,
   finMonthSummarySchema,
   finSetBudgetSchema,
@@ -328,6 +329,17 @@ function registerFinanceTools(server: McpServer): void {
       inputSchema: finMonthPlanSchema,
     },
     async (args) => runTool(() => financeService.finMonthPlan(args)),
+  );
+
+  server.registerTool(
+    "fin_mark_bill_paid",
+    {
+      title: "Mark bill paid",
+      description:
+        "Mark a recurring bill paid by id (preferred) or name. Creates the expense with recurringId set (bill category, checking account unless accountName is passed) and advances nextDate by one cycle. Optional date (YYYY-MM-DD). No deletes.",
+      inputSchema: finMarkBillPaidSchema,
+    },
+    async (args) => runTool(() => financeService.finMarkBillPaid(args)),
   );
 
   server.registerTool(

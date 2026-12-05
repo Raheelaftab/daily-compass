@@ -26,51 +26,38 @@ function parseYmd(dateStr: string): TZDate {
   return new TZDate(year, month - 1, day, APP_TIMEZONE);
 }
 
-/**
- * Advance a recurring nextDate by one cycle.
- * Monthly/quarterly/yearly on day 31 clamps to the last day of the target month.
- */
-export function advanceRecurringDate(
+function shiftMonths(start: TZDate, months: number, dayOfMonth: number): string {
+  const next = dfAddMonths(start, months);
+  if (dayOfMonth >= 28) {
+    const clamped = endOfMonth(next);
+    const candidate = new TZDate(
+      next.getFullYear(),
+      next.getMonth(),
+      Math.min(dayOfMonth, getDate(clamped)),
+      APP_TIMEZONE,
+    );
+    return format(candidate, "yyyy-MM-dd");
+  }
+  return format(next, "yyyy-MM-dd");
+}
+
+function shiftRecurringDate(
   fromYmd: string,
   cycle: RecurringCycle,
+  direction: 1 | -1,
 ): string {
   const start = parseYmd(fromYmd);
   const dayOfMonth = getDate(start);
 
   switch (cycle) {
     case "weekly":
-      return format(addWeeks(start, 1), "yyyy-MM-dd");
-    case "monthly": {
-      const next = dfAddMonths(start, 1);
-      if (dayOfMonth >= 28) {
-        const clamped = endOfMonth(next);
-        // Prefer original day when the month has it; else month end.
-        const candidate = new TZDate(
-          next.getFullYear(),
-          next.getMonth(),
-          Math.min(dayOfMonth, getDate(clamped)),
-          APP_TIMEZONE,
-        );
-        return format(candidate, "yyyy-MM-dd");
-      }
-      return format(next, "yyyy-MM-dd");
-    }
-    case "quarterly": {
-      const next = dfAddMonths(start, 3);
-      if (dayOfMonth >= 28) {
-        const clamped = endOfMonth(next);
-        const candidate = new TZDate(
-          next.getFullYear(),
-          next.getMonth(),
-          Math.min(dayOfMonth, getDate(clamped)),
-          APP_TIMEZONE,
-        );
-        return format(candidate, "yyyy-MM-dd");
-      }
-      return format(next, "yyyy-MM-dd");
-    }
+      return format(addWeeks(start, direction), "yyyy-MM-dd");
+    case "monthly":
+      return shiftMonths(start, direction, dayOfMonth);
+    case "quarterly":
+      return shiftMonths(start, 3 * direction, dayOfMonth);
     case "yearly": {
-      const next = addYears(start, 1);
+      const next = addYears(start, direction);
       if (dayOfMonth >= 28) {
         const clamped = endOfMonth(next);
         const candidate = new TZDate(
@@ -84,6 +71,25 @@ export function advanceRecurringDate(
       return format(next, "yyyy-MM-dd");
     }
   }
+}
+
+/**
+ * Advance a recurring nextDate by one cycle.
+ * Monthly/quarterly/yearly on day 31 clamps to the last day of the target month.
+ */
+export function advanceRecurringDate(
+  fromYmd: string,
+  cycle: RecurringCycle,
+): string {
+  return shiftRecurringDate(fromYmd, cycle, 1);
+}
+
+/** Step a recurring date back one cycle (inverse of advance, with the same month-end clamp). */
+export function retreatRecurringDate(
+  fromYmd: string,
+  cycle: RecurringCycle,
+): string {
+  return shiftRecurringDate(fromYmd, cycle, -1);
 }
 
 /** Convert a recurring amount to an approximate monthly cost in the same currency cents. */

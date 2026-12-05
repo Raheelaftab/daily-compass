@@ -1,4 +1,9 @@
 import { dateOnDayOfMonth } from "@/lib/money/cards";
+import {
+  advanceRecurringDate,
+  retreatRecurringDate,
+  type RecurringCycle,
+} from "@/lib/money/recurring";
 
 export type PlanItemStatus = "paid" | "due" | "overdue";
 
@@ -57,4 +62,278 @@ export function computePlanTotals(input: {
     remainingUsdCents,
     leftToSaveUsdCents,
   };
+}
+
+const OCCURRENCE_GUARD = 600;
+
+function parseYmdUtc(ymd: string): number {
+  const [year, month, day] = ymd.split("-").map(Number);
+  return Date.UTC(year, month - 1, day);
+}
+
+/**
+ * Cycle dates in [monthFrom, monthTo] that are on or after nextDate.
+ * Dates before nextDate are not included.
+ */
+export function scheduledOccurrencesInMonth(
+  nextDate: string,
+  cycle: RecurringCycle,
+  monthFrom: string,
+  monthTo: string,
+): string[] {
+  if (nextDate > monthTo) return [];
+  const dates: string[] = [];
+  let cursor = nextDate;
+  let guard = 0;
+  while (cursor < monthFrom && guard < OCCURRENCE_GUARD) {
+    const next = advanceRecurringDate(cursor, cycle);
+    if (next <= cursor) return dates;
+    cursor = next;
+    guard += 1;
+  }
+  while (cursor <= monthTo && guard < OCCURRENCE_GUARD) {
+    if (cursor >= monthFrom) dates.push(cursor);
+    const next = advanceRecurringDate(cursor, cycle);
+    if (next <= cursor) break;
+    cursor = next;
+    guard += 1;
+  }
+  return dates;
+}
+
+/**
+ * Cycle dates in the month that fall strictly before nextDate.
+ * Callers may show one of these only when a payment in that month matches it.
+ */
+export function priorOccurrencesInMonth(
+  nextDate: string,
+  cycle: RecurringCycle,
+  monthFrom: string,
+  monthTo: string,
+): string[] {
+  const dates: string[] = [];
+  let cursor = retreatRecurringDate(nextDate, cycle);
+  let guard = 0;
+  while (cursor >= monthFrom && guard < OCCURRENCE_GUARD) {
+    if (cursor <= monthTo && cursor < nextDate) dates.push(cursor);
+    const prev = retreatRecurringDate(cursor, cycle);
+    if (prev >= cursor) break;
+    cursor = prev;
+    guard += 1;
+  }
+  return dates.sort();
+}
+
+export type BillSchedule = {
+  id: number;
+  name: string;
+  cycle: RecurringCycle;
+  nextDate: string;
+  categoryId: number | null;
+  amountCents: number;
+  amountUsdCents: number;
+  currency: string;
+};
+
+export type BillPaymentTx = {
+  id: number;
+  date: string;
+  categoryId: number | null;
+  amountCents: number;
+  amountUsdCents: number;
+  recurringId: number | null;
+};
+
+export type ResolvedBillOccurrence = {
+  recurringId: number;
+  name: string;
+  dueDate: string;
+  amountCents: number;
+  amountUsdCents: number;
+  currency: string;
+  status: PlanItemStatus;
+  paidDate: string | null;
+  transactionId: number | null;
+};
+
+type OccurrenceSlot = {
+  bill: BillSchedule;
+  dueDate: string;
+  beforeNext: boolean;
+  transactionId: number | null;
+  paidDate: string | null;
+};
+
+function amountsMatch(bill: BillSchedule, tx: BillPaymentTx): boolean {
+  return (
+    tx.amountCents === bill.amountCents ||
+    tx.amountUsdCents === bill.amountUsdCents
+  );
+}
+
+function closestSlot(
+  slots: OccurrenceSlot[],
+  txDate: string,
+): OccurrenceSlot | undefined {
+  if (slots.length === 0) return undefined;
+  const txUtc = parseYmdUtc(txDate);
+  return [...slots].sort((a, b) => {
+    const distance =
+      Math.abs(parseYmdUtc(a.dueDate) - txUtc) -
+      Math.abs(parseYmdUtc(b.dueDate) - txUtc);
+    if (distance !== 0) return distance;
+    return a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0;
+  })[0];
+}
+
+/**
+ * Occurrences to show for the month.
+ * Scheduled dates (on or after nextDate) always stay.
+ * An earlier date is kept only when a transaction in the month pays it:
+ * recurringId first, then same category and same amount.
+ * Each transaction pays at most one occurrence.
+ */
+export function resolveBillOccurrences(input: {
+  bills: BillSchedule[];
+  transactions: BillPaymentTx[];
+  monthFrom: string;
+  monthTo: string;
+  today: string;
+}): {
+  rows: ResolvedBillOccurrence[];
+  usedTransactionIds: number[];
+} {
+  const slots: OccurrenceSlot[] = [];
+  for (const bill of input.bills) {
+    for (const dueDate of scheduledOccurrencesInMonth(
+      bill.nextDate,
+      bill.cycle,
+      input.monthFrom,
+      input.monthTo,
+    )) {
+      slots.push({
+        bill,
+        dueDate,
+        beforeNext: false,
+        transactionId: null,
+        paidDate: null,
+      });
+    }
+    for (const dueDate of priorOccurrencesInMonth(
+      bill.nextDate,
+      bill.cycle,
+      input.monthFrom,
+      input.monthTo,
+    )) {
+      slots.push({
+        bill,
+        dueDate,
+        beforeNext: true,
+        transactionId: null,
+        paidDate: null,
+      });
+    }
+  }
+
+  const billIds = new Set(input.bills.map((bill) => bill.id));
+  const used = new Set<number>();
+  for (const tx of input.transactions) {
+    if (tx.recurringId != null && billIds.has(tx.recurringId)) {
+      used.add(tx.id);
+    }
+  }
+
+  const linked = input.transactions
+    .filter((tx) => tx.recurringId != null && billIds.has(tx.recurringId))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  for (const tx of linked) {
+    const open = slots.filter(
+      (slot) =>
+        slot.bill.id === tx.recurringId && slot.transactionId == null,
+    );
+    const slot = closestSlot(open, tx.date);
+    if (!slot) continue;
+    slot.transactionId = tx.id;
+    slot.paidDate = tx.date;
+  }
+
+  const fallbacks = input.transactions
+    .filter((tx) => tx.recurringId == null && !used.has(tx.id))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  for (const tx of fallbacks) {
+    const open = slots.filter(
+      (slot) =>
+        slot.transactionId == null &&
+        slot.bill.categoryId != null &&
+        slot.bill.categoryId === tx.categoryId &&
+        amountsMatch(slot.bill, tx),
+    );
+    const slot = closestSlot(open, tx.date);
+    if (!slot) continue;
+    slot.transactionId = tx.id;
+    slot.paidDate = tx.date;
+    used.add(tx.id);
+  }
+
+  const rows: ResolvedBillOccurrence[] = [];
+  for (const slot of slots) {
+    if (slot.beforeNext && slot.transactionId == null) continue;
+    const paid = slot.transactionId != null;
+    rows.push({
+      recurringId: slot.bill.id,
+      name: slot.bill.name,
+      dueDate: slot.dueDate,
+      amountCents: slot.bill.amountCents,
+      amountUsdCents: slot.bill.amountUsdCents,
+      currency: slot.bill.currency,
+      status: planItemStatus({
+        paid,
+        dueDate: slot.dueDate,
+        today: input.today,
+      }),
+      paidDate: slot.paidDate,
+      transactionId: slot.transactionId,
+    });
+  }
+  rows.sort(
+    (a, b) =>
+      a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name),
+  );
+
+  return {
+    rows,
+    usedTransactionIds: [...used].sort((a, b) => a - b),
+  };
+}
+
+/** Move nextDate back to the undone occurrence when the pointer has already advanced past it. */
+export function nextDateAfterUndo(
+  currentNextDate: string,
+  occurrenceDueDate: string,
+): string {
+  if (currentNextDate > occurrenceDueDate) return occurrenceDueDate;
+  return currentNextDate;
+}
+
+/** Budget-category spend, skipping transactions already counted as bill payments. */
+export function sumBudgetSpendUsdCents(
+  expenses: ReadonlyArray<{
+    id: number;
+    categoryId: number | null;
+    amountUsdCents: number;
+  }>,
+  budgetCategoryIds: ReadonlySet<number>,
+  excludedTransactionIds: ReadonlySet<number>,
+): Map<number, number> {
+  const spent = new Map<number, number>();
+  for (const tx of expenses) {
+    if (tx.categoryId == null) continue;
+    if (!budgetCategoryIds.has(tx.categoryId)) continue;
+    if (excludedTransactionIds.has(tx.id)) continue;
+    spent.set(
+      tx.categoryId,
+      (spent.get(tx.categoryId) ?? 0) + Math.round(tx.amountUsdCents),
+    );
+  }
+  return spent;
 }

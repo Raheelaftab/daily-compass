@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   advanceRecurringDate,
   monthlyEquivalentCents,
+  retreatRecurringDate,
 } from "./recurring";
 
 describe("advanceRecurringDate", () => {
@@ -25,6 +26,15 @@ describe("advanceRecurringDate", () => {
   it("advances yearly", () => {
     expect(advanceRecurringDate("2026-03-01", "yearly")).toBe("2027-03-01");
     expect(advanceRecurringDate("2024-02-29", "yearly")).toBe("2025-02-28");
+  });
+});
+
+describe("retreatRecurringDate", () => {
+  it("steps back across a month boundary and clamps month-end", () => {
+    expect(retreatRecurringDate("2027-01-04", "monthly")).toBe("2026-12-04");
+    expect(retreatRecurringDate("2026-03-01", "monthly")).toBe("2026-02-01");
+    expect(retreatRecurringDate("2026-03-31", "monthly")).toBe("2026-02-28");
+    expect(retreatRecurringDate("2026-01-05", "weekly")).toBe("2025-12-29");
   });
 });
 

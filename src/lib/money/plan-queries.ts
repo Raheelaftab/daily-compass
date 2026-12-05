@@ -24,8 +24,11 @@ import {
   dueDateInMonth,
   planItemStatus,
   planStatusSortKey,
+  resolveBillOccurrences,
+  sumBudgetSpendUsdCents,
   type PlanItemStatus,
 } from "@/lib/money/plan";
+import type { RecurringCycle } from "@/lib/money/recurring";
 import { listCreditCards } from "@/lib/money/card-queries";
 
 export type PlanBillRow = {
@@ -38,6 +41,8 @@ export type PlanBillRow = {
   dueDate: string;
   status: PlanItemStatus;
   recurringId: number;
+  paidDate: string | null;
+  transactionId: number | null;
 };
 
 export type PlanCardRow = {
@@ -123,13 +128,12 @@ export async function getMonthPlan(
   const [
     incomeUsdCents,
     recurringRows,
-    paidRecurring,
+    expenseRows,
     cardAccounts,
     cardTransfers,
     loanRows,
     loanPayments,
     budgetCategories,
-    categorySpend,
   ] = await Promise.all([
     sumIncomeUsd(from, to),
     db
@@ -141,6 +145,8 @@ export async function getMonthPlan(
         amountCents: finRecurring.amountCents,
         currency: finRecurring.currency,
         nextDate: finRecurring.nextDate,
+        categoryId: finRecurring.categoryId,
+        cycle: finRecurring.cycle,
         active: finRecurring.active,
       })
       .from(finRecurring)
@@ -149,16 +155,19 @@ export async function getMonthPlan(
       ),
     db
       .select({
-        recurringId: finTransactions.recurringId,
+        id: finTransactions.id,
         date: finTransactions.date,
+        categoryId: finTransactions.categoryId,
+        amountCents: finTransactions.amountCents,
         amountUsdCents: finTransactions.amountUsdCents,
+        recurringId: finTransactions.recurringId,
       })
       .from(finTransactions)
       .where(
         and(
+          eq(finTransactions.kind, "expense"),
           gte(finTransactions.date, from),
           lte(finTransactions.date, to),
-          sql`${finTransactions.recurringId} is not null`,
         ),
       ),
     db
@@ -217,68 +226,49 @@ export async function getMonthPlan(
           sql`${finCategories.monthlyBudgetCents} is not null`,
         ),
       ),
-    db
-      .select({
-        categoryId: finTransactions.categoryId,
-        total: sql<number>`coalesce(sum(${finTransactions.amountUsdCents}), 0)`,
-      })
-      .from(finTransactions)
-      .where(
-        and(
-          eq(finTransactions.kind, "expense"),
-          gte(finTransactions.date, from),
-          lte(finTransactions.date, to),
-        ),
-      )
-      .groupBy(finTransactions.categoryId),
   ]);
 
-  const paidByRecurring = new Map<
-    number,
-    { date: string; amountUsdCents: number }
-  >();
-  for (const row of paidRecurring) {
-    if (row.recurringId == null) continue;
-    if (!paidByRecurring.has(row.recurringId)) {
-      paidByRecurring.set(row.recurringId, {
-        date: row.date,
-        amountUsdCents: Math.round(row.amountUsdCents),
-      });
-    }
-  }
-
-  const bills: PlanBillRow[] = [];
-  for (const row of recurringRows) {
-    const paid = paidByRecurring.get(row.id);
-    const nextInMonth = row.nextDate >= from && row.nextDate <= to;
-    if (!paid && !nextInMonth) continue;
-
-    const displayDue = nextInMonth
-      ? row.nextDate
-      : paid
-        ? paid.date
-        : row.nextDate;
-    const amountUsdCents = convertAmountToUsdCents(
-      row.amountCents,
-      row.currency,
-      settings.rates,
-    );
-    bills.push({
-      kind: "bill",
+  const resolvedBills = resolveBillOccurrences({
+    bills: recurringRows.map((row) => ({
       id: row.id,
       name: row.name,
+      cycle: row.cycle as RecurringCycle,
+      nextDate: row.nextDate,
+      categoryId: row.categoryId,
       amountCents: row.amountCents,
-      amountUsdCents,
+      amountUsdCents: convertAmountToUsdCents(
+        row.amountCents,
+        row.currency,
+        settings.rates,
+      ),
       currency: row.currency,
-      dueDate: displayDue,
-      status: planItemStatus({
-        paid: !!paid,
-        dueDate: displayDue,
-        today,
-      }),
-      recurringId: row.id,
-    });
-  }
+    })),
+    transactions: expenseRows.map((row) => ({
+      id: row.id,
+      date: row.date,
+      categoryId: row.categoryId,
+      amountCents: row.amountCents,
+      amountUsdCents: Math.round(row.amountUsdCents),
+      recurringId: row.recurringId,
+    })),
+    monthFrom: from,
+    monthTo: to,
+    today,
+  });
+
+  const bills: PlanBillRow[] = resolvedBills.rows.map((row) => ({
+    kind: "bill",
+    id: row.recurringId,
+    name: row.name,
+    amountCents: row.amountCents,
+    amountUsdCents: row.amountUsdCents,
+    currency: row.currency,
+    dueDate: row.dueDate,
+    status: row.status,
+    recurringId: row.recurringId,
+    paidDate: row.paidDate,
+    transactionId: row.transactionId,
+  }));
 
   const transferByCard = new Map<number, number>();
   for (const row of cardTransfers) {
@@ -388,11 +378,20 @@ export async function getMonthPlan(
     });
   }
 
-  const spentByCategory = new Map<number, number>();
-  for (const row of categorySpend) {
-    if (row.categoryId == null) continue;
-    spentByCategory.set(row.categoryId, Math.round(Number(row.total)));
-  }
+  const budgetCategoryIds = new Set(
+    budgetCategories
+      .filter((cat) => (cat.budget ?? 0) > 0)
+      .map((cat) => cat.id),
+  );
+  const spentByCategory = sumBudgetSpendUsdCents(
+    expenseRows.map((row) => ({
+      id: row.id,
+      categoryId: row.categoryId,
+      amountUsdCents: Math.round(row.amountUsdCents),
+    })),
+    budgetCategoryIds,
+    new Set(resolvedBills.usedTransactionIds),
+  );
 
   const budgets: PlanBudgetRow[] = [];
   for (const cat of budgetCategories) {
@@ -425,13 +424,16 @@ export async function getMonthPlan(
     .filter((r) => r.status === "paid")
     .reduce((s, r) => s + r.amountUsdCents, 0);
   const cardExpectedUsdCents = cards.reduce((s, r) => s + r.amountUsdCents, 0);
-  const cardPaidUsdCents = cards
-    .filter((r) => r.status === "paid")
-    .reduce((s, r) => s + r.amountUsdCents, 0);
+  const cardIds = new Set(cardAccounts.map((account) => account.id));
+  const cardPaidUsdCents = cardTransfers.reduce((sum, row) => {
+    if (row.toAccountId == null || !cardIds.has(row.toAccountId)) return sum;
+    return sum + Math.round(row.amountUsdCents);
+  }, 0);
   const loanExpectedUsdCents = loans.reduce((s, r) => s + r.amountUsdCents, 0);
-  const loanPaidUsdCents = loans
-    .filter((r) => r.status === "paid")
-    .reduce((s, r) => s + r.amountUsdCents, 0);
+  const loanPaidUsdCents = loanPayments.reduce(
+    (sum, row) => sum + Math.round(row.amountUsdCents),
+    0,
+  );
   const budgetExpectedUsdCents = budgets.reduce(
     (s, r) => s + r.budgetUsdCents,
     0,

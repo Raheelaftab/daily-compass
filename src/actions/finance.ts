@@ -22,6 +22,7 @@ import {
   sendBudgetAlertsToTelegram,
 } from "@/lib/money/budget-alerts";
 import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
+import { markBillPaid, undoBillPaid } from "@/lib/money/bill-payment";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -48,6 +49,8 @@ import {
   finGoalIdSchema,
   finLoanIdSchema,
   finRecurringIdSchema,
+  finRecurringPaidSchema,
+  undoFinRecurringPaidSchema,
   importFinTransactionsSchema,
   payCreditCardSchema,
   updateFinCardInstallmentSchema,
@@ -437,70 +440,47 @@ export async function pauseFinRecurring(
 }
 
 /**
- * Mark a recurring item paid: create a transaction (source recurring) and
- * advance nextDate by one cycle (month-end clamp for monthly/quarterly/yearly).
+ * Mark a recurring item paid: create a transaction (source recurring,
+ * recurringId set) and advance nextDate by one cycle when paying the
+ * occurrence nextDate points at.
  */
 export async function markFinRecurringPaid(
   input: unknown,
 ): Promise<ActionResult> {
   await requireSession();
 
-  const parsed = finRecurringIdSchema.safeParse(input);
+  const parsed = finRecurringPaidSchema.safeParse(input);
   if (!parsed.success) {
     return fail(parsed.error.issues[0]?.message ?? "Invalid recurring item");
   }
 
-  const [item] = await db
-    .select()
-    .from(finRecurring)
-    .where(eq(finRecurring.id, parsed.data.id))
-    .limit(1);
-  if (!item) return fail("Recurring item not found");
-  if (!item.active) return fail("Recurring item is paused");
-
-  const settings = await getOrCreateFinSettings();
-  const rate = fxRateToUsd(item.currency, settings.rates);
-  const amountUsdCents = convertAmountToUsdCents(
-    item.amountCents,
-    item.currency,
-    settings.rates,
-  );
-
-  const nextDate = advanceRecurringDate(
-    item.nextDate,
-    item.cycle as RecurringCycle,
-  );
-
-  await db.insert(finTransactions).values({
-    date: item.nextDate,
-    kind: item.kind,
-    amountCents: item.amountCents,
-    currency: item.currency,
-    fxRateToUsd: String(rate),
-    amountUsdCents,
-    accountId: item.accountId,
-    categoryId: item.categoryId,
-    recurringId: item.id,
-    note: item.name,
-    source: "recurring",
-  });
-
-  await db
-    .update(finRecurring)
-    .set({ nextDate })
-    .where(eq(finRecurring.id, item.id));
-
-  let alerts: string[] | undefined;
-  if (item.kind === "expense" && item.categoryId != null) {
-    const budgetAlerts = await checkBudgetAlertsForCategory(item.categoryId);
-    if (budgetAlerts.length > 0) {
-      alerts = budgetAlerts.map((a) => a.message);
-      await sendBudgetAlertsToTelegram(budgetAlerts);
-    }
-  }
+  const result = await markBillPaid(parsed.data);
+  if (!result.ok) return fail(result.error);
 
   revalidateMoneyPaths();
-  return ok(alerts ? { alerts } : undefined);
+  return ok(result.alerts ? { alerts: result.alerts } : undefined);
+}
+
+/** Remove the payment for a plan row and restore nextDate when it had advanced. */
+export async function undoFinRecurringPaid(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+
+  const parsed = undoFinRecurringPaidSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid payment");
+  }
+
+  const result = await undoBillPaid({
+    recurringId: parsed.data.id,
+    transactionId: parsed.data.transactionId,
+    dueDate: parsed.data.dueDate,
+  });
+  if (!result.ok) return fail(result.error);
+
+  revalidateMoneyPaths();
+  return ok();
 }
 
 /** Skip: advance nextDate without creating a transaction. */
