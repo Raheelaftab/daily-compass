@@ -4,6 +4,13 @@ import { db } from "@/db";
 import { areas, tasks, timeLogs } from "@/db/schema";
 import { minutesToHours, todayStr, weekStart } from "@/lib/dates";
 import {
+  createNote as createNoteRecord,
+  getAreaContext as getAreaContextRecord,
+  listNotes as listNoteRecords,
+  NoteServiceError,
+  updateNote as updateNoteRecord,
+} from "@/lib/notes";
+import {
   getActiveAreas,
   getTasks,
   getWeekStats,
@@ -13,14 +20,18 @@ import { spawnNextRecurringTask } from "@/lib/recurrence-spawn";
 import { startTimerRun, stopRunningTimer } from "@/lib/timer-ops";
 
 import type {
+  AddNoteMcpInput,
   CreateTaskMcpInput,
+  GetAreaContextMcpInput,
   GetWeekSummaryInput,
+  ListNotesMcpInput,
   ListTasksInput,
   LogTimeMcpInput,
   SetTop3Input,
   StartTimerMcpInput,
   StopTimerMcpInput,
   UpdateAreaMcpInput,
+  UpdateNoteMcpInput,
   UpdateTaskMcpInput,
 } from "./schemas";
 
@@ -431,4 +442,31 @@ export async function stopTimer(input: StopTimerMcpInput = {}) {
     areaId: logged.areaId,
     taskId: logged.taskId,
   };
+}
+
+async function wrapNoteService<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof NoteServiceError) {
+      throw new McpToolError(error.message);
+    }
+    throw error;
+  }
+}
+
+export async function addNote(input: AddNoteMcpInput) {
+  return wrapNoteService(() => createNoteRecord(input));
+}
+
+export async function listNotes(input: ListNotesMcpInput) {
+  return wrapNoteService(() => listNoteRecords(input));
+}
+
+export async function updateNote(input: UpdateNoteMcpInput) {
+  return wrapNoteService(() => updateNoteRecord(input));
+}
+
+export async function getAreaContext(input: GetAreaContextMcpInput) {
+  return wrapNoteService(() => getAreaContextRecord(input.areaSlug));
 }

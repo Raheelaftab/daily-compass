@@ -16,6 +16,12 @@ export type ParsedLogCommand = {
   note: string | null;
 };
 
+export type ParsedNoteCommand = {
+  areaSlug: string;
+  title: string;
+  body: string;
+};
+
 const WEEKDAY_ALIASES: Record<string, WeekdayCode> = {
   mon: "MON",
   monday: "MON",
@@ -153,6 +159,32 @@ export function parseStartTimerArgs(
   const area = /^#?([a-z0-9-]+)$/i.exec(trimmed);
   if (area?.[1]) return { areaSlug: area[1].toLowerCase() };
   return null;
+}
+
+/** Parse `/note <area> <text>` (optional leading `#` on area). */
+export function parseNoteArgs(args: string): ParsedNoteCommand | null {
+  const trimmed = args.trim();
+  const match = /^#?([a-z0-9-]+)\s+([\s\S]+)$/i.exec(trimmed);
+  if (!match?.[1] || !match[2]) return null;
+  const text = match[2].trim();
+  if (!text) return null;
+  const firstLine =
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? text;
+  return {
+    areaSlug: match[1].toLowerCase(),
+    title: firstLine.slice(0, 200),
+    body: text.slice(0, 20_000),
+  };
+}
+
+/** Parse `/notes <area>` (optional leading `#` on area). */
+export function parseNotesListArgs(args: string): string | null {
+  const trimmed = args.trim();
+  const match = /^#?([a-z0-9-]+)$/i.exec(trimmed);
+  return match?.[1] ? match[1].toLowerCase() : null;
 }
 
 export function parseCommandLine(text: string): {

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { TasksView } from "@/components/tasks/tasks-view";
 import { todayStr } from "@/lib/dates";
+import { getAreaNotesForSection } from "@/lib/notes";
 import {
   getActiveAreas,
   getTasks,
@@ -31,13 +32,17 @@ async function TasksPageContent({ searchParams }: TasksPageProps) {
       ? Number(areaRaw)
       : undefined;
 
-  const [areas, tasks] = await Promise.all([
+  const [areas, tasks, areaNotes] = await Promise.all([
     getActiveAreas(),
     getTasks({
       status: statusFilter,
       areaId,
     }),
+    areaId != null ? getAreaNotesForSection(areaId, 5) : Promise.resolve([]),
   ]);
+
+  const selectedArea =
+    areaId != null ? (areas.find((a) => a.id === areaId) ?? null) : null;
 
   return (
     <TasksView
@@ -46,6 +51,8 @@ async function TasksPageContent({ searchParams }: TasksPageProps) {
       today={todayStr()}
       areaFilter={areaId != null ? String(areaId) : "all"}
       statusFilter={statusFilter}
+      selectedArea={selectedArea}
+      areaNotes={areaNotes}
     />
   );
 }

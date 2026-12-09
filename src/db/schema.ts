@@ -16,6 +16,13 @@ import {
 
 export const priorityEnum = pgEnum("priority", ["high", "medium", "low"]);
 export const statusEnum = pgEnum("task_status", ["todo", "in_progress", "done"]);
+export const noteTypeEnum = pgEnum("note_type", [
+  "decision",
+  "idea",
+  "follow_up",
+  "context",
+]);
+export const noteStatusEnum = pgEnum("note_status", ["open", "done"]);
 
 export const areas = pgTable("areas", {
   id: serial("id").primaryKey(),
@@ -109,6 +116,29 @@ export const weeklyReviews = pgTable("weekly_reviews", {
     .notNull()
     .defaultNow(),
 });
+
+/** Persistent notes (decisions, ideas, follow-ups, context) per area or general. */
+export const notes = pgTable(
+  "notes",
+  {
+    id: serial("id").primaryKey(),
+    areaId: integer("area_id").references(() => areas.id, {
+      onDelete: "set null",
+    }),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: text("body").notNull(),
+    type: noteTypeEnum("type").notNull().default("context"),
+    status: noteStatusEnum("status").notNull().default("open"),
+    pinned: boolean("pinned").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("notes_area_created_idx").on(t.areaId, t.createdAt.desc())],
+);
 
 /** At most one running timer row (enforced in application logic). */
 export const timers = pgTable("timers", {

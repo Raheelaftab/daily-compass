@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 
+import { AreaNotesSection } from "@/components/notes/area-notes-section";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { TaskRow } from "@/components/tasks/task-row";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
   selectIdItems,
   selectItems,
 } from "@/components/ui/select";
+import type { NoteRow } from "@/lib/notes";
 import type { AreaRow, TaskStatusFilter, TaskWithArea } from "@/lib/queries";
 
 type TasksViewProps = {
@@ -25,6 +27,8 @@ type TasksViewProps = {
   today: string;
   areaFilter: string;
   statusFilter: TaskStatusFilter;
+  selectedArea?: AreaRow | null;
+  areaNotes?: NoteRow[];
 };
 
 export function TasksView({
@@ -33,6 +37,8 @@ export function TasksView({
   today,
   areaFilter,
   statusFilter,
+  selectedArea = null,
+  areaNotes = [],
 }: TasksViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -149,6 +155,14 @@ export function TasksView({
           ))}
         </ul>
       )}
+
+      {selectedArea ? (
+        <AreaNotesSection
+          area={selectedArea}
+          areas={areas}
+          notes={areaNotes}
+        />
+      ) : null}
 
       <TaskFormDialog
         open={formOpen}

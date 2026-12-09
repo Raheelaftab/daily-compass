@@ -27,15 +27,19 @@ import {
 import * as financeService from "./finance-service";
 import { isMcpFinanceEnabled } from "./finance-service";
 import {
+  addNoteMcpSchema,
   createTaskMcpSchema,
+  getAreaContextMcpSchema,
   getWeekSummarySchema,
   listAreasSchema,
+  listNotesMcpSchema,
   listTasksSchema,
   logTimeMcpSchema,
   setTop3Schema,
   startTimerMcpSchema,
   stopTimerMcpSchema,
   updateAreaMcpSchema,
+  updateNoteMcpSchema,
   updateTaskMcpSchema,
 } from "./schemas";
 import * as service from "./service";
@@ -182,6 +186,50 @@ export function registerDailyCompassTools(server: McpServer): void {
       inputSchema: stopTimerMcpSchema,
     },
     async (args) => runTool(() => service.stopTimer(args)),
+  );
+
+  server.registerTool(
+    "add_note",
+    {
+      title: "Add note",
+      description:
+        "Save a persistent note (decision, idea, follow_up, or context) optionally linked to an areaSlug (omit or null for general). Optional type (default context) and pinned (default false).",
+      inputSchema: addNoteMcpSchema,
+    },
+    async (args) => runTool(() => service.addNote(args)),
+  );
+
+  server.registerTool(
+    "list_notes",
+    {
+      title: "List notes",
+      description:
+        "List notes (pinned first, newest first, limit ≤ 100). Optional filters: areaSlug, type (decision|idea|follow_up|context), status (open|done), pinned (boolean), search (text in title or body), limit.",
+      inputSchema: listNotesMcpSchema,
+    },
+    async (args) => runTool(() => service.listNotes(args)),
+  );
+
+  server.registerTool(
+    "update_note",
+    {
+      title: "Update note",
+      description:
+        "Update a note by id. Pass any of title, body, type, status (open|done), pinned, or areaSlug (null to make general). At least one field required. No delete tool.",
+      inputSchema: updateNoteMcpSchema,
+    },
+    async (args) => runTool(() => service.updateNote(args)),
+  );
+
+  server.registerTool(
+    "get_area_context",
+    {
+      title: "Get area context",
+      description:
+        "Read area info, open tasks, pinned notes, and the last 15 notes for an areaSlug in one call. Use at the start of a chat to load context for an area.",
+      inputSchema: getAreaContextMcpSchema,
+    },
+    async (args) => runTool(() => service.getAreaContext(args)),
   );
 
   if (isMcpFinanceEnabled()) {

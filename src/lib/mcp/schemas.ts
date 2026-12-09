@@ -2,6 +2,12 @@ import { z } from "zod";
 
 import { AREA_COLOR_OPTIONS } from "@/lib/areas";
 import {
+  createNoteSchema,
+  noteStatusSchema,
+  noteTypeSchema,
+  updateNoteSchema,
+} from "@/lib/notes";
+import {
   isValidRecurrenceString,
   parseRecurrence,
   serializeRecurrence,
@@ -158,6 +164,33 @@ export const updateAreaMcpSchema = z
     { message: "Provide at least one field to update" },
   );
 
+export const addNoteMcpSchema = createNoteSchema;
+
+export const listNotesMcpSchema = z.object({
+  areaSlug: z
+    .union([z.null(), z.literal(""), z.string().trim().min(1).max(60)])
+    .optional()
+    .transform((value) =>
+      value === undefined || value === null || value === ""
+        ? undefined
+        : value.toLowerCase(),
+    ),
+  type: noteTypeSchema.optional(),
+  status: noteStatusSchema.optional(),
+  pinned: z.boolean().optional(),
+  search: z
+    .union([z.literal(""), z.string().trim().max(200)])
+    .optional()
+    .transform((value) => (value === "" || value == null ? undefined : value)),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const updateNoteMcpSchema = updateNoteSchema;
+
+export const getAreaContextMcpSchema = z.object({
+  areaSlug: z.string().trim().min(1, "Area slug is required"),
+});
+
 export type ListTasksInput = z.infer<typeof listTasksSchema>;
 export type CreateTaskMcpInput = z.infer<typeof createTaskMcpSchema>;
 export type UpdateTaskMcpInput = z.infer<typeof updateTaskMcpSchema>;
@@ -167,3 +200,7 @@ export type GetWeekSummaryInput = z.infer<typeof getWeekSummarySchema>;
 export type UpdateAreaMcpInput = z.infer<typeof updateAreaMcpSchema>;
 export type StartTimerMcpInput = z.infer<typeof startTimerMcpSchema>;
 export type StopTimerMcpInput = z.infer<typeof stopTimerMcpSchema>;
+export type AddNoteMcpInput = z.infer<typeof addNoteMcpSchema>;
+export type ListNotesMcpInput = z.infer<typeof listNotesMcpSchema>;
+export type UpdateNoteMcpInput = z.infer<typeof updateNoteMcpSchema>;
+export type GetAreaContextMcpInput = z.infer<typeof getAreaContextMcpSchema>;

@@ -7,6 +7,8 @@ import {
   parseCommandLine,
   parseDueToken,
   parseLogArgs,
+  parseNoteArgs,
+  parseNotesListArgs,
   parseStartTimerArgs,
 } from "./parse";
 
@@ -88,5 +90,41 @@ describe("parseCommandLine", () => {
       command: "done",
       args: "42",
     });
+  });
+});
+
+describe("parseNoteArgs", () => {
+  it("parses area and single-line text", () => {
+    expect(parseNoteArgs("rinoviy Launch v1 in January")).toEqual({
+      areaSlug: "rinoviy",
+      title: "Launch v1 in January",
+      body: "Launch v1 in January",
+    });
+    expect(parseNoteArgs("#Work Follow up with client")).toEqual({
+      areaSlug: "work",
+      title: "Follow up with client",
+      body: "Follow up with client",
+    });
+  });
+
+  it("uses first line as title for multi-line text", () => {
+    expect(parseNoteArgs("rinoviy Pricing\nTier 1 is $29")).toEqual({
+      areaSlug: "rinoviy",
+      title: "Pricing",
+      body: "Pricing\nTier 1 is $29",
+    });
+  });
+
+  it("rejects missing text", () => {
+    expect(parseNoteArgs("rinoviy")).toBeNull();
+    expect(parseNoteArgs("")).toBeNull();
+  });
+});
+
+describe("parseNotesListArgs", () => {
+  it("parses area slug with or without #", () => {
+    expect(parseNotesListArgs("rinoviy")).toBe("rinoviy");
+    expect(parseNotesListArgs("#Rinoviy")).toBe("rinoviy");
+    expect(parseNotesListArgs("")).toBeNull();
   });
 });

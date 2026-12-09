@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addNoteMcpSchema,
   createTaskMcpSchema,
+  getAreaContextMcpSchema,
   getWeekSummarySchema,
   listAreasSchema,
+  listNotesMcpSchema,
   listTasksSchema,
   logTimeMcpSchema,
   setTop3Schema,
   startTimerMcpSchema,
   stopTimerMcpSchema,
   updateAreaMcpSchema,
+  updateNoteMcpSchema,
   updateTaskMcpSchema,
 } from "./schemas";
 
@@ -271,5 +275,94 @@ describe("stop_timer schema", () => {
   it("rejects out-of-range minutes", () => {
     expect(stopTimerMcpSchema.safeParse({ minutes: 0 }).success).toBe(false);
     expect(stopTimerMcpSchema.safeParse({ minutes: 721 }).success).toBe(false);
+  });
+});
+
+describe("add_note schema", () => {
+  it("requires title and body and applies defaults", () => {
+    expect(addNoteMcpSchema.safeParse({}).success).toBe(false);
+    expect(addNoteMcpSchema.safeParse({ title: "Only title" }).success).toBe(
+      false,
+    );
+    const parsed = addNoteMcpSchema.parse({
+      title: "Architecture",
+      body: "Use Drizzle",
+      areaSlug: "Rinoviy",
+    });
+    expect(parsed).toEqual({
+      title: "Architecture",
+      body: "Use Drizzle",
+      areaSlug: "rinoviy",
+      type: "context",
+      pinned: false,
+    });
+  });
+
+  it("rejects invalid type", () => {
+    expect(
+      addNoteMcpSchema.safeParse({
+        title: "x",
+        body: "y",
+        type: "memo",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("list_notes schema", () => {
+  it("accepts empty object with default limit 50", () => {
+    expect(listNotesMcpSchema.parse({})).toEqual({
+      areaSlug: undefined,
+      type: undefined,
+      status: undefined,
+      pinned: undefined,
+      search: undefined,
+      limit: 50,
+    });
+  });
+
+  it("accepts filters and enforces limit <= 100", () => {
+    const parsed = listNotesMcpSchema.parse({
+      areaSlug: "work",
+      type: "follow_up",
+      status: "open",
+      pinned: true,
+      search: "invoice",
+      limit: 25,
+    });
+    expect(parsed).toMatchObject({
+      areaSlug: "work",
+      type: "follow_up",
+      status: "open",
+      pinned: true,
+      search: "invoice",
+      limit: 25,
+    });
+    expect(listNotesMcpSchema.safeParse({ limit: 101 }).success).toBe(false);
+  });
+});
+
+describe("update_note schema", () => {
+  it("requires id and at least one field", () => {
+    expect(updateNoteMcpSchema.safeParse({ id: 1 }).success).toBe(false);
+    expect(
+      updateNoteMcpSchema.parse({ id: "4", pinned: true, areaSlug: null }),
+    ).toEqual({
+      id: 4,
+      pinned: true,
+      areaSlug: null,
+    });
+  });
+});
+
+describe("get_area_context schema", () => {
+  it("requires non-empty areaSlug", () => {
+    expect(getAreaContextMcpSchema.safeParse({}).success).toBe(false);
+    expect(
+      getAreaContextMcpSchema.safeParse({ areaSlug: "   " }).success,
+    ).toBe(false);
+    expect(getAreaContextMcpSchema.parse({ areaSlug: "rinoviy" })).toEqual({
+      areaSlug: "rinoviy",
+    });
   });
 });

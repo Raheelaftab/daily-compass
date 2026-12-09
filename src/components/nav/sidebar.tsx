@@ -9,6 +9,7 @@ import {
   Leaf,
   FileText,
   Settings,
+  StickyNote,
   Wallet,
 } from "lucide-react";
 
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 const links = [
   { href: "/", label: "Today", icon: CalendarDays },
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
+  { href: "/notes", label: "Notes", icon: StickyNote },
   { href: "/habits", label: "Habits", icon: Leaf },
   { href: "/money", label: "Money", icon: Wallet },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },

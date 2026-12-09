@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   FileText,
   Settings,
+  StickyNote,
   Wallet,
 } from "lucide-react";
 
@@ -62,6 +63,13 @@ export function MobileTopBar({ timer }: MobileTopBarProps) {
           }
         />
         <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuItem
+            className="min-h-11"
+            render={<Link href="/notes" />}
+          >
+            <StickyNote className="size-4" />
+            Notes
+          </DropdownMenuItem>
           <DropdownMenuItem
             className="min-h-11"
             render={<Link href="/habits" />}

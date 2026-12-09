@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { areas, tasks, timeLogs } from "@/db/schema";
 import { formatMinutes, todayStr, weekStart } from "@/lib/dates";
+import { createNote, listNotes, NoteServiceError } from "@/lib/notes";
 import { logPrayerError } from "@/lib/prayer/errors";
 import { ensurePrayerLogsForDate } from "@/lib/prayer/log";
 import { ensurePrayerTimesForDate } from "@/lib/prayer/times";
@@ -24,6 +25,8 @@ import {
   parseAddArgs,
   parseCommandLine,
   parseLogArgs,
+  parseNoteArgs,
+  parseNotesListArgs,
   parseStartTimerArgs,
 } from "@/lib/telegram/parse";
 import {
@@ -43,6 +46,8 @@ const HELP_TEXT = [
   "/log <minutes> #area note...",
   "/start_timer <id|#area>",
   "/stop",
+  "/note <area> <text> — save a context note",
+  "/notes <area> — latest 5 notes for an area",
   "/week",
   "/prayers — today's prayer times and status",
   "/spent <amount> <category> [note] — e.g. /spent 25 groceries",
@@ -114,6 +119,10 @@ export async function handleTelegramText(
       return await cmdStartTimer(parsed.args);
     case "stop":
       return await cmdStop();
+    case "note":
+      return await cmdNote(parsed.args);
+    case "notes":
+      return await cmdNotes(parsed.args);
     case "week":
       return await cmdWeek();
     case "prayers":
@@ -327,6 +336,65 @@ async function cmdStop(): Promise<string> {
   const logged = await stopRunningTimer();
   if (!logged) return "No timer running";
   return `Stopped — logged ${formatMinutes(logged.minutes)}`;
+}
+
+async function cmdNote(args: string): Promise<string> {
+  const parsed = parseNoteArgs(args);
+  if (!parsed) {
+    return "Usage: /note <area> <text>";
+  }
+
+  const area = await findAreaBySlug(parsed.areaSlug);
+  const isGeneral = !area && parsed.areaSlug === "general";
+  if (!area && !isGeneral) {
+    return `Unknown area #${parsed.areaSlug}`;
+  }
+
+  try {
+    const created = await createNote({
+      title: parsed.title,
+      body: parsed.body,
+      areaSlug: area ? area.slug : null,
+      type: "context",
+      pinned: false,
+    });
+    const label = area ? `#${area.slug}` : "general";
+    return `Saved note #${created.id} (${label}): ${created.title}`;
+  } catch (error) {
+    if (error instanceof NoteServiceError) {
+      return error.message;
+    }
+    return "Could not save note";
+  }
+}
+
+async function cmdNotes(args: string): Promise<string> {
+  const slug = parseNotesListArgs(args);
+  if (!slug) {
+    return "Usage: /notes <area>";
+  }
+
+  const area = await findAreaBySlug(slug);
+  const isGeneral = !area && slug === "general";
+  if (!area && !isGeneral) {
+    return `Unknown area #${slug}`;
+  }
+
+  const rows = await listNotes(
+    area ? { areaSlug: area.slug, limit: 5 } : { generalOnly: true, limit: 5 },
+  );
+  const label = area ? `#${area.slug}` : "general";
+  if (rows.length === 0) {
+    return `No notes for ${label}`;
+  }
+
+  const lines: string[] = [`Notes (${label}):`];
+  for (const note of rows) {
+    const pin = note.pinned ? "📌 " : "";
+    const done = note.status === "done" ? " (done)" : "";
+    lines.push(`${pin}#${note.id} [${note.type}] ${note.title}${done}`);
+  }
+  return lines.join("\n");
 }
 
 async function cmdWeek(): Promise<string> {
