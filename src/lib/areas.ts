@@ -49,3 +49,16 @@ export const AREA_COLOR_OPTIONS = [
 
 export type AreaColorName = (typeof AREA_COLOR_OPTIONS)[number];
 
+export const AREA_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Auto-generate a lowercase URL-safe slug from an area name. */
+export function slugifyAreaName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/g, "");
+}
+

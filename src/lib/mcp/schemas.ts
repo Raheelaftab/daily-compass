@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AREA_COLOR_OPTIONS } from "@/lib/areas";
+import { createAreaSchema } from "@/lib/area-service";
 import {
   createNoteSchema,
   noteStatusSchema,
@@ -187,6 +188,8 @@ export const listNotesMcpSchema = z.object({
 
 export const updateNoteMcpSchema = updateNoteSchema;
 
+export const createAreaMcpSchema = createAreaSchema;
+
 export const getAreaContextMcpSchema = z.object({
   areaSlug: z.string().trim().min(1, "Area slug is required"),
 });
@@ -197,6 +200,7 @@ export type UpdateTaskMcpInput = z.infer<typeof updateTaskMcpSchema>;
 export type SetTop3Input = z.infer<typeof setTop3Schema>;
 export type LogTimeMcpInput = z.infer<typeof logTimeMcpSchema>;
 export type GetWeekSummaryInput = z.infer<typeof getWeekSummarySchema>;
+export type CreateAreaMcpInput = z.input<typeof createAreaMcpSchema>;
 export type UpdateAreaMcpInput = z.infer<typeof updateAreaMcpSchema>;
 export type StartTimerMcpInput = z.infer<typeof startTimerMcpSchema>;
 export type StopTimerMcpInput = z.infer<typeof stopTimerMcpSchema>;

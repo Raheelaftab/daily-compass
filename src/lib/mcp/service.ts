@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { areas, tasks, timeLogs } from "@/db/schema";
 import { minutesToHours, todayStr, weekStart } from "@/lib/dates";
+import { AreaServiceError, createAreaRecord } from "@/lib/area-service";
 import {
   createNote as createNoteRecord,
   getAreaContext as getAreaContextRecord,
@@ -21,6 +22,7 @@ import { startTimerRun, stopRunningTimer } from "@/lib/timer-ops";
 
 import type {
   AddNoteMcpInput,
+  CreateAreaMcpInput,
   CreateTaskMcpInput,
   GetAreaContextMcpInput,
   GetWeekSummaryInput,
@@ -344,6 +346,17 @@ export async function getWeekSummary(input: GetWeekSummaryInput) {
     tasksOpen: stats.tasksOpen,
     tasksOverdue: stats.tasksOverdue,
   };
+}
+
+export async function createArea(input: CreateAreaMcpInput) {
+  try {
+    return await createAreaRecord(input);
+  } catch (error) {
+    if (error instanceof AreaServiceError) {
+      throw new McpToolError(error.message);
+    }
+    throw error;
+  }
 }
 
 export async function updateArea(input: UpdateAreaMcpInput) {

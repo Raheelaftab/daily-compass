@@ -28,6 +28,7 @@ import * as financeService from "./finance-service";
 import { isMcpFinanceEnabled } from "./finance-service";
 import {
   addNoteMcpSchema,
+  createAreaMcpSchema,
   createTaskMcpSchema,
   getAreaContextMcpSchema,
   getWeekSummarySchema,
@@ -153,6 +154,17 @@ export function registerDailyCompassTools(server: McpServer): void {
       inputSchema: getWeekSummarySchema,
     },
     async (args) => runTool(() => service.getWeekSummary(args)),
+  );
+
+  server.registerTool(
+    "create_area",
+    {
+      title: "Create area",
+      description:
+        "Create a new life area. Requires name (1–60 chars). Optional slug (lowercase a–z, 0–9, hyphens; auto-generated from name if omitted), color (purple|blue|teal|orange|red|green|yellow|gray), and weeklyTargetHours. No delete tools.",
+      inputSchema: createAreaMcpSchema,
+    },
+    async (args) => runTool(() => service.createArea(args)),
   );
 
   server.registerTool(

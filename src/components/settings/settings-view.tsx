@@ -3,10 +3,14 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { updateArea } from "@/actions/areas";
+import { createArea, updateArea } from "@/actions/areas";
 import { savePrayerSettings } from "@/actions/prayers";
 import { updateTelegramDigests } from "@/actions/telegram";
-import { AREA_COLOR_OPTIONS, areaDotClass } from "@/lib/areas";
+import {
+  AREA_COLOR_OPTIONS,
+  areaDotClass,
+  slugifyAreaName,
+} from "@/lib/areas";
 import type { PrayerSettingsRow } from "@/lib/prayer/settings";
 import { ASR_SCHOOLS, CALCULATION_METHODS } from "@/lib/prayer/types";
 import type { AreaRow } from "@/lib/queries";
@@ -75,20 +79,56 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
     ishaEnabled: prayer.ishaEnabled,
   });
   const [pendingId, setPendingId] = useState<number | null>(null);
+  const [creatingArea, setCreatingArea] = useState(false);
+  const [newArea, setNewArea] = useState({
+    name: "",
+    slug: "",
+    color: "green",
+    weeklyTargetHours: "",
+  });
   const [digestPending, setDigestPending] = useState(false);
   const [prayerPending, setPrayerPending] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  function updateForm(id: number, patch: Partial<AreaFormState>) {
+  function updateForm(area: AreaRow, patch: Partial<AreaFormState>) {
     setForms((prev) => ({
       ...prev,
-      [id]: { ...prev[id]!, ...patch },
+      [area.id]: { ...(prev[area.id] ?? toFormState(area)), ...patch },
     }));
   }
 
+  function onCreateArea(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newArea.name.trim()) {
+      toast.error("Name is required");
+      return;
+    }
+
+    setCreatingArea(true);
+    startTransition(async () => {
+      const result = await createArea({
+        name: newArea.name,
+        slug: newArea.slug,
+        color: newArea.color,
+        weeklyTargetHours: newArea.weeklyTargetHours,
+      });
+      setCreatingArea(false);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${newArea.name.trim()} added`);
+      setNewArea({
+        name: "",
+        slug: "",
+        color: "green",
+        weeklyTargetHours: "",
+      });
+    });
+  }
+
   function onSave(area: AreaRow) {
-    const form = forms[area.id];
-    if (!form) return;
+    const form = forms[area.id] ?? toFormState(area);
 
     if (!form.name.trim()) {
       toast.error("Name is required");
@@ -446,6 +486,117 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
         </Button>
       </section>
 
+      <form
+        onSubmit={onCreateArea}
+        className="space-y-3 rounded-lg border p-4"
+      >
+        <div className="flex items-center gap-2">
+          <span className={areaDotClass(newArea.color)} />
+          <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+            Add area
+          </h2>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="new-area-name" className="text-sm font-medium">
+              Name
+            </label>
+            <Input
+              id="new-area-name"
+              value={newArea.name}
+              onChange={(e) =>
+                setNewArea((prev) => ({ ...prev, name: e.target.value }))
+              }
+              placeholder="e.g. Daily Compass"
+              className="h-11"
+              maxLength={60}
+              required
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="new-area-slug" className="text-sm font-medium">
+              Slug (optional)
+            </label>
+            <Input
+              id="new-area-slug"
+              value={newArea.slug}
+              onChange={(e) =>
+                setNewArea((prev) => ({ ...prev, slug: e.target.value }))
+              }
+              placeholder={slugifyAreaName(newArea.name) || "auto-generated"}
+              className="h-11"
+              maxLength={60}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">Color</span>
+            <Select
+              items={selectItems(
+                AREA_COLOR_OPTIONS.map((color) => ({
+                  value: color,
+                  label: color,
+                })),
+              )}
+              value={newArea.color}
+              onValueChange={(value) => {
+                if (value) setNewArea((prev) => ({ ...prev, color: value }));
+              }}
+            >
+              <SelectTrigger className="h-11 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AREA_COLOR_OPTIONS.map((color) => (
+                  <SelectItem key={color} value={color}>
+                    <span className="inline-flex items-center gap-2 capitalize">
+                      <span className={areaDotClass(color)} />
+                      {color}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="new-area-target" className="text-sm font-medium">
+              Weekly target (hours)
+            </label>
+            <Input
+              id="new-area-target"
+              type="number"
+              min={0}
+              max={168}
+              step={0.25}
+              inputMode="decimal"
+              value={newArea.weeklyTargetHours}
+              onChange={(e) =>
+                setNewArea((prev) => ({
+                  ...prev,
+                  weeklyTargetHours: e.target.value,
+                }))
+              }
+              placeholder="Log only"
+              className="h-11"
+            />
+            <p className="text-xs text-muted-foreground">
+              Leave empty for log-only
+            </p>
+          </div>
+        </div>
+
+        <Button
+          type="submit"
+          className="h-11 w-full sm:w-auto"
+          disabled={creatingArea}
+        >
+          {creatingArea ? "Adding…" : "Add area"}
+        </Button>
+      </form>
+
       {areas.length === 0 ? (
         <EmptyState className="py-10">No areas yet</EmptyState>
       ) : (
@@ -474,7 +625,7 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
                       id={`area-name-${area.id}`}
                       value={form.name}
                       onChange={(e) =>
-                        updateForm(area.id, { name: e.target.value })
+                        updateForm(area, { name: e.target.value })
                       }
                       className="h-11"
                       maxLength={60}
@@ -492,7 +643,7 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
                       )}
                       value={form.color}
                       onValueChange={(value) => {
-                        if (value) updateForm(area.id, { color: value });
+                        if (value) updateForm(area, { color: value });
                       }}
                     >
                       <SelectTrigger className="h-11 w-full">
@@ -527,7 +678,7 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
                       inputMode="decimal"
                       value={form.weeklyTargetHours}
                       onChange={(e) =>
-                        updateForm(area.id, {
+                        updateForm(area, {
                           weeklyTargetHours: e.target.value,
                         })
                       }
@@ -552,7 +703,7 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
                       min={0}
                       value={form.sortOrder}
                       onChange={(e) =>
-                        updateForm(area.id, { sortOrder: e.target.value })
+                        updateForm(area, { sortOrder: e.target.value })
                       }
                       className="h-11"
                     />
@@ -563,7 +714,7 @@ export function SettingsView({ areas, telegram, prayer }: SettingsViewProps) {
                       id={`area-active-${area.id}`}
                       checked={form.isActive}
                       onCheckedChange={(checked) =>
-                        updateForm(area.id, { isActive: Boolean(checked) })
+                        updateForm(area, { isActive: Boolean(checked) })
                       }
                       className="size-5"
                     />

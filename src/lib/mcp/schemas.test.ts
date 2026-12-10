@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addNoteMcpSchema,
+  createAreaMcpSchema,
   createTaskMcpSchema,
   getAreaContextMcpSchema,
   getWeekSummarySchema,
@@ -364,5 +365,26 @@ describe("get_area_context schema", () => {
     expect(getAreaContextMcpSchema.parse({ areaSlug: "rinoviy" })).toEqual({
       areaSlug: "rinoviy",
     });
+  });
+});
+
+describe("create_area schema", () => {
+  it("auto-generates slug and defaults color", () => {
+    expect(createAreaMcpSchema.parse({ name: "Money" })).toEqual({
+      name: "Money",
+      slug: "money",
+      color: "blue",
+      weeklyTargetHours: null,
+    });
+  });
+
+  it("rejects invalid slug or color", () => {
+    expect(
+      createAreaMcpSchema.safeParse({ name: "Money", slug: "bad slug" })
+        .success,
+    ).toBe(false);
+    expect(
+      createAreaMcpSchema.safeParse({ name: "Money", color: "pink" }).success,
+    ).toBe(false);
   });
 });
