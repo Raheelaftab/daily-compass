@@ -139,7 +139,9 @@ export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
           ) : (
             <p className="text-sm text-muted-foreground">
               {
-                data.plan.timeline.filter((i) => i.status !== "paid").length
+                data.plan.timeline.filter(
+                  (i) => i.status === "due" || i.status === "overdue",
+                ).length
               }{" "}
               still unpaid ·{" "}
               {data.plan.timeline.filter((i) => i.status === "paid").length}{" "}

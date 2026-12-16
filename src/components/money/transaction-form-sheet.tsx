@@ -101,6 +101,9 @@ function TransactionForm({
       ? (editing.currency as MoneyCurrency)
       : "USD",
   );
+  const [isOpeningBalance, setIsOpeningBalance] = useState(
+    editing?.isOpeningBalance ?? false,
+  );
   const [pending, startTransition] = useTransition();
 
   const categories = useMemo(
@@ -135,6 +138,7 @@ function TransactionForm({
         accountId: Number(accountId),
         categoryId: Number(resolvedCategoryId),
         note,
+        isOpeningBalance,
       };
       const result = isEdit
         ? await updateFinTransaction({ id: editing.id, ...payload })
@@ -284,6 +288,25 @@ function TransactionForm({
             maxLength={500}
           />
         </div>
+
+        <label
+          htmlFor="tx-opening"
+          className="flex min-h-11 items-start gap-2 text-sm"
+        >
+          <input
+            id="tx-opening"
+            type="checkbox"
+            checked={isOpeningBalance}
+            onChange={(e) => setIsOpeningBalance(e.target.checked)}
+            className="mt-1 size-4"
+          />
+          <span>
+            Opening balance
+            <span className="block text-xs text-muted-foreground">
+              Sets the starting balance. Not counted as income or spending.
+            </span>
+          </span>
+        </label>
       </div>
 
       <DrawerFooter>

@@ -40,6 +40,7 @@ import { McpToolError } from "@/lib/mcp/service";
 import { listCreditCards } from "@/lib/money/card-queries";
 import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { markBillPaid } from "@/lib/money/bill-payment";
+import { excludeOpeningBalance } from "@/lib/money/opening";
 import { getMonthPlan } from "@/lib/money/plan-queries";
 
 import type {
@@ -84,6 +85,7 @@ async function sumKind(
     .where(
       and(
         eq(finTransactions.kind, kind),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -131,6 +133,7 @@ export async function finMonthSummary(input: FinMonthSummaryInput) {
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -218,6 +221,7 @@ export async function finListTransactions(input: FinListTransactionsInput) {
       currency: finTransactions.currency,
       amountUsdCents: finTransactions.amountUsdCents,
       note: finTransactions.note,
+      isOpeningBalance: finTransactions.isOpeningBalance,
       categoryName: finCategories.name,
       accountName: finAccounts.name,
     })
@@ -244,6 +248,7 @@ export async function finListTransactions(input: FinListTransactionsInput) {
       categoryName: row.categoryName,
       accountName: row.accountName,
       note: row.note,
+      isOpeningBalance: row.isOpeningBalance,
     })),
   };
 }
@@ -321,6 +326,7 @@ export async function finAddTransaction(input: FinAddTransactionInput) {
       categoryId: category.id,
       note: input.note,
       source: "mcp",
+      isOpeningBalance: input.isOpeningBalance ?? false,
     })
     .returning({ id: finTransactions.id });
 
@@ -774,6 +780,8 @@ export async function finListCards() {
       statementDay: card.statementDay,
       dueDay: card.dueDay,
       nextDueDate: card.nextDueDate,
+      nextPaymentDueDate: card.nextPaymentDueDate,
+      noPaymentDueThisMonth: card.noPaymentDueThisMonth,
       aprPct: card.aprPct != null ? Number(card.aprPct) : null,
       minPayment:
         card.minPaymentCents != null
@@ -824,6 +832,7 @@ export async function finAddCard(input: FinAddCardInput) {
       aprPct: input.aprPct != null ? String(input.aprPct) : null,
       minPaymentCents: input.minPayment ?? null,
       plannedPaymentCents: input.plannedPayment ?? null,
+      nextPaymentDueDate: input.nextPaymentDueDate ?? null,
       last4: input.last4 ?? null,
     })
     .returning({ id: finAccounts.id, name: finAccounts.name });
@@ -841,6 +850,7 @@ export async function finAddCard(input: FinAddCardInput) {
       input.plannedPayment != null
         ? moneyPayload(input.plannedPayment, input.currency)
         : null,
+    nextPaymentDueDate: input.nextPaymentDueDate ?? null,
     last4: input.last4 ?? null,
   };
 }
@@ -873,6 +883,9 @@ export async function finUpdateCard(input: FinUpdateCardInput) {
   if (input.plannedPayment !== undefined) {
     patch.plannedPaymentCents = input.plannedPayment;
   }
+  if (input.nextPaymentDueDate !== undefined) {
+    patch.nextPaymentDueDate = input.nextPaymentDueDate;
+  }
   if (input.last4 !== undefined) patch.last4 = input.last4;
   if (input.openingBalance !== undefined) {
     patch.openingBalanceCents = input.openingBalance
@@ -894,6 +907,7 @@ export async function finUpdateCard(input: FinUpdateCardInput) {
       creditLimitCents: finAccounts.creditLimitCents,
       dueDay: finAccounts.dueDay,
       plannedPaymentCents: finAccounts.plannedPaymentCents,
+      nextPaymentDueDate: finAccounts.nextPaymentDueDate,
       minPaymentCents: finAccounts.minPaymentCents,
       aprPct: finAccounts.aprPct,
       openingBalanceCents: finAccounts.openingBalanceCents,
@@ -921,6 +935,7 @@ export async function finUpdateCard(input: FinUpdateCardInput) {
       updated.plannedPaymentCents != null
         ? moneyPayload(updated.plannedPaymentCents)
         : null,
+    nextPaymentDueDate: updated.nextPaymentDueDate,
     last4: updated.last4,
   };
 }

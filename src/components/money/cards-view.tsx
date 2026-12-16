@@ -166,6 +166,16 @@ export function CardsView({ data, accounts }: CardsViewProps) {
                       </dd>
                     </div>
                     <div>
+                      <dt className="text-xs text-muted-foreground">
+                        Next payment due
+                      </dt>
+                      <dd className="tabular-nums">
+                        {card.nextPaymentDueDate
+                          ? formatShortDate(card.nextPaymentDueDate)
+                          : "—"}
+                      </dd>
+                    </div>
+                    <div>
                       <dt className="text-xs text-muted-foreground">Minimum</dt>
                       <dd className="tabular-nums">
                         {card.minPaymentCents != null
@@ -187,7 +197,9 @@ export function CardsView({ data, accounts }: CardsViewProps) {
                         Due this month
                       </dt>
                       <dd className="tabular-nums">
-                        {formatMoney(card.paymentDueCents, card.currency)}
+                        {card.noPaymentDueThisMonth
+                          ? "No payment due"
+                          : formatMoney(card.paymentDueCents, card.currency)}
                       </dd>
                     </div>
                   </dl>

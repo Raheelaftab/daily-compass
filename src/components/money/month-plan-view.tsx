@@ -40,6 +40,7 @@ type MonthPlanViewProps = {
 function statusLabel(status: PlanItemStatus): string {
   if (status === "paid") return "✅ Paid";
   if (status === "overdue") return "🔴 Overdue";
+  if (status === "none") return "No payment due this month";
   return "⏳ Due";
 }
 
@@ -86,9 +87,12 @@ function TimelineRow({
             : item.kind === "card"
               ? "Card payment"
               : "Loan payment"}{" "}
-          · due {formatShortDate(item.dueDate)}
-          {paidDate ? ` · paid ${formatShortDate(paidDate)}` : ""} ·{" "}
-          {formatMoney(item.amountCents, item.currency)}
+          · {item.status === "none" ? "next due" : "due"}{" "}
+          {formatShortDate(item.dueDate)}
+          {paidDate ? ` · paid ${formatShortDate(paidDate)}` : ""}
+          {item.status === "none"
+            ? ""
+            : ` · ${formatMoney(item.amountCents, item.currency)}`}
           {item.kind === "card"
             ? ` · balance ${formatMoney(item.balanceOwedCents, item.currency)}`
             : ""}

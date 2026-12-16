@@ -277,7 +277,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Add finance transaction",
       description:
-        "Add income or expense (source mcp). Requires kind, amount, categoryName. Optional date, currency, accountName, note.",
+        "Add income or expense (source mcp). Requires kind, amount, categoryName. Optional date, currency, accountName, note, isOpeningBalance (true = starting balance entry: sets the balance but is left out of income/spending summaries, budgets, and plan totals).",
       inputSchema: finAddTransactionSchema,
     },
     async (args) => runTool(() => financeService.finAddTransaction(args)),
@@ -385,7 +385,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Month plan (expected vs paid)",
       description:
-        "Fixed bills, card payments (planned + installments; pay-in-full cards use live balance), loan payments, and budgets for a month with paid/due/overdue status. Optional month YYYY-MM.",
+        "Fixed bills, card payments (planned + installments; pay-in-full cards use live balance), loan payments, and budgets for a month with paid/due/overdue status (cards with no payment due that month show status none and are not counted). Optional month YYYY-MM.",
       inputSchema: finMonthPlanSchema,
     },
     async (args) => runTool(() => financeService.finMonthPlan(args)),
@@ -418,7 +418,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Add credit card",
       description:
-        "Create a credit_card account. Optional creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment, last4 (4 digits only), openingBalance (amount already owed; counts toward balance, never as spending).",
+        "Create a credit_card account. Optional creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment (0 = nothing planned), nextPaymentDueDate (YYYY-MM-DD; a card is due only in that month), last4 (4 digits only), openingBalance (amount already owed; counts toward balance, never as spending).",
       inputSchema: finAddCardSchema,
     },
     async (args) => runTool(() => financeService.finAddCard(args)),
@@ -429,7 +429,7 @@ function registerFinanceTools(server: McpServer): void {
     {
       title: "Update credit card",
       description:
-        "Update a credit card by name. Only fields you pass change; omitted fields are kept, null clears. Optional newName, creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment, last4, openingBalance (amount owed before tracking started).",
+        "Update a credit card by name. Only fields you pass change; omitted fields are kept, null clears. Optional newName, creditLimit, statementDay, dueDay, aprPct, minPayment, plannedPayment (0 = nothing planned), nextPaymentDueDate (YYYY-MM-DD, null clears), last4, openingBalance (amount owed before tracking started).",
       inputSchema: finUpdateCardSchema,
     },
     async (args) => runTool(() => financeService.finUpdateCard(args)),

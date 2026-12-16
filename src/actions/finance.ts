@@ -23,6 +23,7 @@ import {
 } from "@/lib/money/budget-alerts";
 import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { markBillPaid, undoBillPaid } from "@/lib/money/bill-payment";
+import { advanceCardNextPaymentDue } from "@/lib/money/cards";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -147,6 +148,7 @@ export async function createFinTransaction(
     categoryId: data.categoryId,
     note: data.note,
     source: "web",
+    isOpeningBalance: data.isOpeningBalance ?? false,
   });
 
   let alerts: string[] | undefined;
@@ -186,6 +188,8 @@ export async function payCreditCard(input: unknown): Promise<ActionResult> {
       id: finAccounts.id,
       type: finAccounts.type,
       archived: finAccounts.archived,
+      dueDay: finAccounts.dueDay,
+      nextPaymentDueDate: finAccounts.nextPaymentDueDate,
     })
     .from(finAccounts)
     .where(eq(finAccounts.id, data.cardAccountId))
@@ -217,6 +221,18 @@ export async function payCreditCard(input: unknown): Promise<ActionResult> {
     note: data.note ?? "Credit card payment",
     source: "web",
   });
+
+  // A payment covers this cycle: move the next payment due date forward a month.
+  const nextPaymentDueDate = advanceCardNextPaymentDue({
+    nextPaymentDueDate: card.nextPaymentDueDate,
+    dueDay: card.dueDay,
+  });
+  if (nextPaymentDueDate) {
+    await db
+      .update(finAccounts)
+      .set({ nextPaymentDueDate })
+      .where(eq(finAccounts.id, data.cardAccountId));
+  }
 
   await checkAndSendCardUtilizationAlerts([data.cardAccountId]);
 
@@ -277,6 +293,9 @@ export async function updateFinTransaction(
       accountId: data.accountId,
       categoryId: data.categoryId,
       note: data.note,
+      ...(data.isOpeningBalance !== undefined
+        ? { isOpeningBalance: data.isOpeningBalance }
+        : {}),
     })
     .where(eq(finTransactions.id, data.id));
 
@@ -1137,6 +1156,7 @@ export async function createFinCard(input: unknown): Promise<ActionResult> {
       aprPct: data.aprPct != null ? String(data.aprPct) : null,
       minPaymentCents: data.minPayment ?? null,
       plannedPaymentCents: data.plannedPayment ?? null,
+      nextPaymentDueDate: data.nextPaymentDueDate ?? null,
       last4: data.last4 ?? null,
     });
   } catch {
@@ -1169,6 +1189,7 @@ export async function updateFinCard(input: unknown): Promise<ActionResult> {
         aprPct: data.aprPct != null ? String(data.aprPct) : null,
         minPaymentCents: data.minPayment ?? null,
         plannedPaymentCents: data.plannedPayment ?? null,
+        nextPaymentDueDate: data.nextPaymentDueDate ?? null,
         last4: data.last4 ?? null,
       })
       .where(eq(finAccounts.id, data.id));

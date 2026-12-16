@@ -2,6 +2,7 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { finCategories, finTransactions } from "@/db/schema";
+import { excludeOpeningBalance } from "@/lib/money/opening";
 import {
   currentMonthKey,
   formatMonthLabel,
@@ -80,6 +81,7 @@ async function sumKindUsd(
     .where(
       and(
         eq(finTransactions.kind, kind),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -117,6 +119,7 @@ async function categorySpendingForMonth(
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),

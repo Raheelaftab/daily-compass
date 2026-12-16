@@ -142,7 +142,9 @@ export function CardDetailView({
               Due this month
             </CardDescription>
             <CardTitle className="text-xl tabular-nums">
-              {formatMoney(card.paymentDueCents, card.currency)}
+              {card.noPaymentDueThisMonth
+                ? "No payment due"
+                : formatMoney(card.paymentDueCents, card.currency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4">

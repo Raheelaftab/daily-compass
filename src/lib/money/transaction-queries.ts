@@ -40,6 +40,7 @@ export type FinTransactionRow = {
   categoryName: string | null;
   note: string | null;
   source: string;
+  isOpeningBalance: boolean;
 };
 
 export type FinTransactionFilters = {
@@ -179,6 +180,7 @@ export async function listFinTransactions(
       categoryName: finCategories.name,
       note: finTransactions.note,
       source: finTransactions.source,
+      isOpeningBalance: finTransactions.isOpeningBalance,
     })
     .from(finTransactions)
     .leftJoin(finAccounts, eq(finTransactions.accountId, finAccounts.id))
@@ -192,6 +194,8 @@ export async function listFinTransactions(
   let incomeUsdCents = 0;
   let expenseUsdCents = 0;
   for (const row of rows) {
+    // Opening balances are listed but are not income/spending.
+    if (row.isOpeningBalance) continue;
     if (row.kind === "income") incomeUsdCents += row.amountUsdCents;
     if (row.kind === "expense") expenseUsdCents += row.amountUsdCents;
   }
@@ -230,6 +234,7 @@ export async function getFinTransactionById(
       categoryName: finCategories.name,
       note: finTransactions.note,
       source: finTransactions.source,
+      isOpeningBalance: finTransactions.isOpeningBalance,
     })
     .from(finTransactions)
     .leftJoin(finAccounts, eq(finTransactions.accountId, finAccounts.id))

@@ -5,7 +5,8 @@ import {
   type RecurringCycle,
 } from "@/lib/money/recurring";
 
-export type PlanItemStatus = "paid" | "due" | "overdue";
+/** "none" = nothing to pay this month (cards only). */
+export type PlanItemStatus = "paid" | "due" | "overdue" | "none";
 
 export function planItemStatus(input: {
   paid: boolean;
@@ -20,7 +21,59 @@ export function planItemStatus(input: {
 export function planStatusSortKey(status: PlanItemStatus): number {
   if (status === "overdue") return 0;
   if (status === "due") return 1;
-  return 2;
+  if (status === "paid") return 2;
+  return 3;
+}
+
+/**
+ * Plan status for a credit card in a month.
+ * - Paid (a payment this month covers it) always wins.
+ * - A next payment due date in a later month, or an explicit planned payment
+ *   of 0 with nothing else due, means no payment this month ("none"): the card
+ *   is not counted in the month's planned payments.
+ * - Otherwise due/overdue from the due date: the next payment due date when it
+ *   falls in the month, else the due day in that month (today's behavior).
+ */
+export function resolveCardPlanStatus(input: {
+  month: string; // YYYY-MM
+  monthEnd: string; // YYYY-MM-DD
+  today: string;
+  dueDay: number | null;
+  nextPaymentDueDate: string | null;
+  paid: boolean;
+  /** Planned payment is 0 and nothing else is due (no installments). */
+  nothingPlanned: boolean;
+}): { status: PlanItemStatus; dueDate: string; counted: boolean } {
+  const next = input.nextPaymentDueDate;
+  const nextInMonth = next != null && next.slice(0, 7) === input.month;
+  const nextLater = next != null && next.slice(0, 7) > input.month;
+
+  const dueDateThisMonth =
+    nextInMonth && next != null
+      ? next
+      : input.dueDay != null
+        ? dueDateInMonth(input.month, input.dueDay)
+        : input.monthEnd;
+
+  if (input.paid) {
+    return { status: "paid", dueDate: dueDateThisMonth, counted: true };
+  }
+  if (nextLater || input.nothingPlanned) {
+    return {
+      status: "none",
+      dueDate: nextLater && next != null ? next : dueDateThisMonth,
+      counted: false,
+    };
+  }
+  return {
+    status: planItemStatus({
+      paid: false,
+      dueDate: dueDateThisMonth,
+      today: input.today,
+    }),
+    dueDate: dueDateThisMonth,
+    counted: true,
+  };
 }
 
 /** Due date in a YYYY-MM month for a day-of-month (1–31), clamped. */

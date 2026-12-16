@@ -21,6 +21,21 @@ export function parseDollarsToCents(value: string | number): number | null {
   return cents;
 }
 
+/**
+ * Like `parseDollarsToCents`, but `0` / `0.00` / `$0` is valid and returns 0.
+ * Used where 0 is meaningful (e.g. a planned card payment of "nothing").
+ */
+export function parseDollarsToCentsAllowZero(
+  value: string | number,
+): number | null {
+  if (typeof value === "number") {
+    return value === 0 ? 0 : parseDollarsToCents(value);
+  }
+  const cleaned = value.trim().replace(/^\$/, "").replace(/,/g, "");
+  if (/^0+(\.0{1,2})?$/.test(cleaned)) return 0;
+  return parseDollarsToCents(value);
+}
+
 /** Format cents back to a plain decimal string for form inputs (e.g. `12.50`). */
 export function centsToDollarInput(cents: number): string {
   const abs = Math.abs(Math.round(cents));

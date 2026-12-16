@@ -80,12 +80,7 @@ export function isCardDueReminderDay(
 ): boolean {
   const due = nextCardDueDate(dueDay, today);
   if (!due) return false;
-  const [dy, dm, dd] = due.split("-").map(Number);
-  const remindOn = format(
-    addDays(new TZDate(dy, dm - 1, dd, APP_TIMEZONE), -daysBefore),
-    "yyyy-MM-dd",
-  );
-  return remindOn === today;
+  return isDueReminderDay(due, today, daysBefore);
 }
 
 export type UtilizationTone = "green" | "amber" | "red";
@@ -97,8 +92,20 @@ export function utilizationTone(percent: number): UtilizationTone {
 }
 
 /**
+ * True when plannedPayment is explicitly 0: nothing is planned. Unlike null
+ * (not set), 0 skips the minimum-payment and pay-in-full fallbacks.
+ */
+export function isNothingPlanned(
+  plannedPaymentCents: number | null | undefined,
+): boolean {
+  return plannedPaymentCents != null && plannedPaymentCents === 0;
+}
+
+/**
  * Payment due this month for a card:
  * - planned payment (falls back to the card minimum) + active installments;
+ * - a planned payment of exactly 0 means nothing is planned (only installments
+ *   remain, no minimum or pay-in-full fallback);
  * - if none of those are set, the card is treated as "pay in full" and the
  *   live balance owed is due (pass `payInFullCents`, e.g. balance owed plus
  *   anything already paid toward it this month).
@@ -109,13 +116,16 @@ export function cardPaymentDueCents(input: {
   installmentsMonthlyCents: number;
   payInFullCents?: number;
 }): number {
+  const installments = Math.max(0, Math.round(input.installmentsMonthlyCents));
+  if (isNothingPlanned(input.plannedPaymentCents)) {
+    return installments;
+  }
   const planned =
     input.plannedPaymentCents != null && input.plannedPaymentCents > 0
       ? Math.round(input.plannedPaymentCents)
       : input.minPaymentCents != null && input.minPaymentCents > 0
         ? Math.round(input.minPaymentCents)
         : 0;
-  const installments = Math.max(0, Math.round(input.installmentsMonthlyCents));
   if (planned === 0 && installments === 0) {
     return Math.max(0, Math.round(input.payInFullCents ?? 0));
   }
@@ -128,9 +138,60 @@ export function isPayInFullCard(input: {
   minPaymentCents: number | null | undefined;
   installmentsMonthlyCents: number;
 }): boolean {
+  if (isNothingPlanned(input.plannedPaymentCents)) return false;
   return (
     !(input.plannedPaymentCents != null && input.plannedPaymentCents > 0) &&
     !(input.minPaymentCents != null && input.minPaymentCents > 0) &&
     Math.round(input.installmentsMonthlyCents) <= 0
   );
+}
+
+/**
+ * Next payment due date for a card: the stored "next payment due" date when
+ * set, otherwise the next occurrence of the due day on/after today.
+ */
+export function cardNextDueDate(input: {
+  dueDay: number | null | undefined;
+  nextPaymentDueDate: string | null | undefined;
+  today: string;
+}): string | null {
+  if (input.nextPaymentDueDate) return input.nextPaymentDueDate;
+  if (input.dueDay == null) return null;
+  return nextCardDueDate(input.dueDay, input.today);
+}
+
+/**
+ * Move the next payment due date forward one month after a payment is logged.
+ * Keeps the card's due day when the date follows it (clamped to the month
+ * length); otherwise keeps the date's own day. Returns null when no date is stored.
+ */
+export function advanceCardNextPaymentDue(input: {
+  nextPaymentDueDate: string | null | undefined;
+  dueDay: number | null | undefined;
+}): string | null {
+  const current = input.nextPaymentDueDate;
+  if (!current) return null;
+  const [y, m, d] = current.split("-").map(Number);
+  // Follow the due day when the date is the plain due-day date (avoids drift
+  // after short months); a hand-picked date keeps its own day of month.
+  const followsDueDay =
+    input.dueDay != null && dateOnDayOfMonth(y, m - 1, input.dueDay) === current;
+  const day = followsDueDay && input.dueDay != null ? input.dueDay : d;
+  const nextMonth0 = m % 12; // m is 1–12, so m (as 0-based) is the following month
+  const nextYear = m === 12 ? y + 1 : y;
+  return dateOnDayOfMonth(nextYear, nextMonth0, day);
+}
+
+/** True when `dueDate` is exactly `daysBefore` days after `today`. */
+export function isDueReminderDay(
+  dueDate: string,
+  today: string,
+  daysBefore = 3,
+): boolean {
+  const [dy, dm, dd] = dueDate.split("-").map(Number);
+  const remindOn = format(
+    addDays(new TZDate(dy, dm - 1, dd, APP_TIMEZONE), -daysBefore),
+    "yyyy-MM-dd",
+  );
+  return remindOn === today;
 }

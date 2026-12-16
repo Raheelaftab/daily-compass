@@ -10,10 +10,7 @@ import { getAccountBalanceCents } from "@/lib/money/queries";
 import { formatMoney } from "@/lib/money/format";
 import { sendTelegramMessage } from "@/lib/telegram/api";
 import { getOrCreateTelegramSettings } from "@/lib/telegram/settings";
-import {
-  isCardDueReminderDay,
-  nextCardDueDate,
-} from "@/lib/money/cards";
+import { cardNextDueDate, isDueReminderDay } from "@/lib/money/cards";
 import { todayStr } from "@/lib/dates";
 
 const UTIL_THRESHOLD = 30;
@@ -117,10 +114,14 @@ export async function listCardDueRemindersToSend(
 
   const out: CardDueReminder[] = [];
   for (const account of accounts) {
-    if (account.dueDay == null) continue;
-    if (!isCardDueReminderDay(account.dueDay, today, 3)) continue;
-    const dueDate = nextCardDueDate(account.dueDay, today);
+    // The stored next payment due date wins over the due day.
+    const dueDate = cardNextDueDate({
+      dueDay: account.dueDay,
+      nextPaymentDueDate: account.nextPaymentDueDate,
+      today,
+    });
     if (!dueDate) continue;
+    if (!isDueReminderDay(dueDate, today, 3)) continue;
     if (account.lastDueRemindedFor === dueDate) continue;
 
     const ledger = await getAccountBalanceCents(account.id);

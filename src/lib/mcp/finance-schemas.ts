@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { parseDollarsToCentsAllowZero } from "@/lib/money/amount";
 import { moneyAmountCentsSchema, moneyCurrencySchema } from "@/lib/validators";
 
 import { ymdDateSchema } from "./schemas";
@@ -37,6 +38,8 @@ export const finAddTransactionSchema = z.object({
     .union([z.literal(""), z.string().trim().max(500)])
     .optional()
     .transform((value) => (value === "" || value == null ? null : value)),
+  /** Opening balance entry: sets a starting balance, not income/spending. */
+  isOpeningBalance: z.boolean().optional(),
 });
 
 export const finListRecurringSchema = z.object({
@@ -83,6 +86,32 @@ const optionalMoneyCents = z
     }
     return parsed.data;
   });
+
+/** Like optionalMoneyCents, but 0 is valid ("nothing planned"). */
+const optionalPlannedPaymentCents = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined) return undefined;
+    if (value === "" || value === null) return null;
+    const cents = parseDollarsToCentsAllowZero(value);
+    if (cents == null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "plannedPayment must be 0 or a valid amount",
+      });
+      return z.NEVER;
+    }
+    return cents;
+  });
+
+/** Next payment due date: omitted = unchanged, "" / null = clear. */
+const optionalNextPaymentDueDate = z
+  .union([z.literal(""), ymdDateSchema, z.null()])
+  .optional()
+  .transform((value) =>
+    value === undefined ? undefined : value === "" || value === null ? null : value,
+  );
 
 export const finAddCategorySchema = z.object({
   name: z.string().trim().min(1, "name is required").max(120),
@@ -198,7 +227,8 @@ export const finAddCardSchema = z.object({
   dueDay: optionalDayOfMonth,
   aprPct: optionalAprPct,
   minPayment: optionalMoneyCents,
-  plannedPayment: optionalMoneyCents,
+  plannedPayment: optionalPlannedPaymentCents,
+  nextPaymentDueDate: optionalNextPaymentDueDate,
   last4: optionalLast4,
   openingBalance: optionalOwedCents,
   currency: moneyCurrencySchema.default("USD"),
@@ -212,7 +242,8 @@ export const finUpdateCardSchema = z.object({
   dueDay: optionalDayOfMonth,
   aprPct: optionalAprPct,
   minPayment: optionalMoneyCents,
-  plannedPayment: optionalMoneyCents,
+  plannedPayment: optionalPlannedPaymentCents,
+  nextPaymentDueDate: optionalNextPaymentDueDate,
   last4: optionalLast4,
   openingBalance: optionalOwedCents,
 });

@@ -9,6 +9,7 @@ import { deleteFinTransaction } from "@/actions/finance";
 import { MoneySubnav } from "@/components/money/money-subnav";
 import { QuickAddSheet } from "@/components/money/quick-add-sheet";
 import { TransactionFormSheet } from "@/components/money/transaction-form-sheet";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -265,6 +266,11 @@ export function TransactionsView({
               <div className="min-w-0 space-y-0.5">
                 <p className="truncate text-sm font-medium">
                   {row.categoryName ?? "Uncategorized"}
+                  {row.isOpeningBalance ? (
+                    <Badge variant="secondary" className="ml-2">
+                      Opening
+                    </Badge>
+                  ) : null}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {row.date} · {row.accountName ?? "No account"}

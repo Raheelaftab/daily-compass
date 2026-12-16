@@ -12,9 +12,11 @@ import {
   creditCardAvailableCents,
   creditCardBalanceOwedCents,
   creditCardUtilizationPercent,
-  nextCardDueDate,
+  cardNextDueDate,
+  isNothingPlanned,
   totalCreditUtilizationPercent,
 } from "@/lib/money/cards";
+import { excludeOpeningBalance } from "@/lib/money/opening";
 import { computeAccountBalanceCents } from "@/lib/money/derived";
 import type { FinTxKind } from "@/lib/money/types";
 import { currentMonthKey, monthEnd, monthStart, todayStr } from "@/lib/dates";
@@ -44,6 +46,10 @@ export type CreditCardRow = {
   installmentsMonthlyCents: number;
   /** planned + installments for this month. */
   paymentDueCents: number;
+  /** Next payment due date is in a later month: nothing is due this month. */
+  noPaymentDueThisMonth: boolean;
+  /** Stored next payment due date (null = based on the due day). */
+  nextPaymentDueDate: string | null;
   last4: string | null;
   balanceOwedCents: number;
   availableCents: number | null;
@@ -160,13 +166,21 @@ function mapCardRow(
     (sum, i) => sum + i.monthlyCents,
     0,
   );
-  const effectivePlannedPaymentCents =
-    account.plannedPaymentCents != null && account.plannedPaymentCents > 0
+  // An explicit planned payment of 0 means nothing planned (no min fallback).
+  const effectivePlannedPaymentCents = isNothingPlanned(
+    account.plannedPaymentCents,
+  )
+    ? 0
+    : account.plannedPaymentCents != null && account.plannedPaymentCents > 0
       ? account.plannedPaymentCents
       : account.minPaymentCents != null && account.minPaymentCents > 0
         ? account.minPaymentCents
         : 0;
   const creditLimitCents = account.creditLimitCents;
+  // Next payment due date in a later month than today: nothing due this month.
+  const noPaymentDueThisMonth =
+    account.nextPaymentDueDate != null &&
+    account.nextPaymentDueDate.slice(0, 7) > today.slice(0, 7);
   return {
     id: account.id,
     name: account.name,
@@ -179,12 +193,16 @@ function mapCardRow(
     plannedPaymentCents: account.plannedPaymentCents,
     effectivePlannedPaymentCents,
     installmentsMonthlyCents,
-    paymentDueCents: cardPaymentDueCents({
-      plannedPaymentCents: account.plannedPaymentCents,
-      minPaymentCents: account.minPaymentCents,
-      installmentsMonthlyCents,
-      payInFullCents: balanceOwedCents,
-    }),
+    paymentDueCents: noPaymentDueThisMonth
+      ? 0
+      : cardPaymentDueCents({
+          plannedPaymentCents: account.plannedPaymentCents,
+          minPaymentCents: account.minPaymentCents,
+          installmentsMonthlyCents,
+          payInFullCents: balanceOwedCents,
+        }),
+    noPaymentDueThisMonth,
+    nextPaymentDueDate: account.nextPaymentDueDate,
     last4: account.last4,
     balanceOwedCents,
     availableCents: creditCardAvailableCents(creditLimitCents, balanceOwedCents),
@@ -192,8 +210,11 @@ function mapCardRow(
       creditLimitCents,
       balanceOwedCents,
     ),
-    nextDueDate:
-      account.dueDay != null ? nextCardDueDate(account.dueDay, today) : null,
+    nextDueDate: cardNextDueDate({
+      dueDay: account.dueDay,
+      nextPaymentDueDate: account.nextPaymentDueDate,
+      today,
+    }),
     installments,
   };
 }
@@ -315,6 +336,7 @@ export async function getCreditCardDetail(
       and(
         eq(finTransactions.accountId, cardId),
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),

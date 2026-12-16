@@ -3,6 +3,7 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { finCategories, finTransactions } from "@/db/schema";
 import { isMonthKey, monthEnd, monthStart } from "@/lib/dates";
+import { excludeOpeningBalance } from "@/lib/money/opening";
 import {
   computeFixedVariableSplit,
   computeMonthKpis,
@@ -41,6 +42,7 @@ export async function getMonthlyMoneyReport(
     .where(
       and(
         eq(finTransactions.kind, "income"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -54,6 +56,7 @@ export async function getMonthlyMoneyReport(
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -78,6 +81,7 @@ export async function getMonthlyMoneyReport(
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),

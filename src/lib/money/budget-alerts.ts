@@ -2,6 +2,7 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { finBudgetAlerts, finCategories, finTransactions } from "@/db/schema";
+import { excludeOpeningBalance } from "@/lib/money/opening";
 import {
   currentMonthKey,
   daysBetweenInclusive,
@@ -81,6 +82,7 @@ async function monthSpendForCategory(
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         eq(finTransactions.categoryId, categoryId),
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
@@ -259,6 +261,7 @@ export async function listLeftToSpend(
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),

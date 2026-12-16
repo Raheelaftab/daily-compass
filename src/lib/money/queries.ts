@@ -9,6 +9,7 @@ import {
   finTransactions,
 } from "@/db/schema";
 import { addMonths, monthEnd, monthStart, todayStr } from "@/lib/dates";
+import { excludeOpeningBalance } from "@/lib/money/opening";
 import {
   computeAccountBalanceCents,
   computeGoalProgress,
@@ -233,6 +234,7 @@ export async function sumUsdCentsByKind(input: {
     .where(
       and(
         eq(finTransactions.kind, input.kind),
+        excludeOpeningBalance,
         gte(finTransactions.date, input.from),
         lte(finTransactions.date, input.to),
       ),

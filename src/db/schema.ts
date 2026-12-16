@@ -255,8 +255,16 @@ export const finAccounts = pgTable("fin_accounts", {
   dueDay: integer("due_day"), // 1–31
   aprPct: numeric("apr_pct", { precision: 6, scale: 3 }),
   minPaymentCents: bigint("min_payment_cents", { mode: "number" }),
-  /** What I plan to pay each month (defaults to min when null). */
+  /**
+   * What I plan to pay each month (defaults to min when null).
+   * 0 is valid and means nothing is planned (min/pay-in-full fallbacks are skipped).
+   */
   plannedPaymentCents: bigint("planned_payment_cents", { mode: "number" }),
+  /**
+   * Next payment due date. A card is due/overdue in a month only when this date
+   * falls in that month; null keeps the due-day based behavior.
+   */
+  nextPaymentDueDate: date("next_payment_due_date"),
   last4: text("last4"), // optional last 4 digits only
   lastDueRemindedFor: date("last_due_reminded_for"), // due date already reminded
   utilAlertActive: boolean("util_alert_active").notNull().default(false),
@@ -367,6 +375,11 @@ export const finTransactions = pgTable(
     note: text("note"),
     source: text("source").notNull().default("web"), // web | telegram | csv | mcp | recurring
     importHash: text("import_hash").unique(),
+    /**
+     * Opening-balance entry: sets a starting balance but is not income/spending.
+     * Counted in account balances, left out of month summaries, budgets, and plan totals.
+     */
+    isOpeningBalance: boolean("is_opening_balance").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   },
   (t) => [

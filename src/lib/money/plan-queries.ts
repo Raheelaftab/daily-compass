@@ -16,7 +16,12 @@ import {
   monthStart,
   todayStr,
 } from "@/lib/dates";
-import { cardPaymentDueCents, isPayInFullCard } from "@/lib/money/cards";
+import {
+  cardPaymentDueCents,
+  isNothingPlanned,
+  isPayInFullCard,
+} from "@/lib/money/cards";
+import { excludeOpeningBalance } from "@/lib/money/opening";
 import { convertAmountToUsdCents } from "@/lib/money/fx";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -25,6 +30,7 @@ import {
   planItemStatus,
   planStatusSortKey,
   resolveBillOccurrences,
+  resolveCardPlanStatus,
   sumBudgetSpendUsdCents,
   type PlanItemStatus,
 } from "@/lib/money/plan";
@@ -108,6 +114,7 @@ async function sumIncomeUsd(from: string, to: string): Promise<number> {
     .where(
       and(
         eq(finTransactions.kind, "income"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -166,6 +173,7 @@ export async function getMonthPlan(
       .where(
         and(
           eq(finTransactions.kind, "expense"),
+          excludeOpeningBalance,
           gte(finTransactions.date, from),
           lte(finTransactions.date, to),
         ),
@@ -302,8 +310,6 @@ export async function getMonthPlan(
 
   const cards: PlanCardRow[] = [];
   for (const account of cardAccounts) {
-    const dueDate =
-      account.dueDay != null ? dueDateInMonth(month, account.dueDay) : to;
     const paidThisMonthCents = transferByCard.get(account.id) ?? 0;
     const paymentInputs = {
       plannedPaymentCents: account.plannedPaymentCents,
@@ -322,21 +328,35 @@ export async function getMonthPlan(
     const paid = payInFull
       ? paidThisMonthCents > 0 && balanceOwedCents === 0
       : paidThisMonthCents > 0;
+    const resolved = resolveCardPlanStatus({
+      month,
+      monthEnd: to,
+      today,
+      dueDay: account.dueDay,
+      nextPaymentDueDate: account.nextPaymentDueDate,
+      paid,
+      nothingPlanned:
+        isNothingPlanned(account.plannedPaymentCents) &&
+        paymentInputs.installmentsMonthlyCents <= 0,
+    });
+    // A card with no payment due this month is shown but not counted.
+    const countedAmountCents = resolved.counted ? amountCents : 0;
     const amountUsdCents = convertAmountToUsdCents(
-      amountCents,
+      countedAmountCents,
       account.currency,
       settings.rates,
     );
+    const dueDate = resolved.dueDate;
 
     cards.push({
       kind: "card",
       id: account.id,
       name: account.name,
-      amountCents,
+      amountCents: countedAmountCents,
       amountUsdCents,
       currency: account.currency,
       dueDate,
-      status: planItemStatus({ paid, dueDate, today }),
+      status: resolved.status,
       accountId: account.id,
       last4: account.last4,
       balanceOwedCents,

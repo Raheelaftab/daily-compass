@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import { parseDollarsToCents } from "@/lib/money/amount";
+import {
+  parseDollarsToCents,
+  parseDollarsToCentsAllowZero,
+} from "@/lib/money/amount";
 import { MONEY_CURRENCIES } from "@/lib/money/types";
 import { isValidRecurrenceString, serializeRecurrence, parseRecurrence } from "@/lib/recurrence";
 
@@ -216,6 +219,8 @@ export const createFinTransactionSchema = z.object({
   accountId: z.coerce.number().int().positive(),
   categoryId: z.coerce.number().int().positive(),
   note: optionalNote,
+  /** Opening-balance entry: sets a starting balance, not income/spending. */
+  isOpeningBalance: z.boolean().optional(),
 });
 
 export const updateFinTransactionSchema = createFinTransactionSchema.extend({
@@ -426,6 +431,26 @@ export const optionalMonthlyBudgetCentsSchema = z
     return cents;
   });
 
+/**
+ * Empty/null clears the value; 0 is valid (means "nothing planned"); otherwise
+ * a positive dollar amount → cents.
+ */
+export const optionalPlannedPaymentCentsSchema = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === "" || value == null) return null;
+    const cents = parseDollarsToCentsAllowZero(value);
+    if (cents == null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter a valid amount (0 or more)",
+      });
+      return z.NEVER;
+    }
+    return cents;
+  });
+
 export const createFinCategorySchema = z
   .object({
     name: z.string().trim().min(1, "Name is required").max(120),
@@ -540,7 +565,8 @@ export const createFinCardSchema = z.object({
   dueDay: optionalDayOfMonth,
   aprPct: optionalAprPct,
   minPayment: optionalMonthlyBudgetCentsSchema,
-  plannedPayment: optionalMonthlyBudgetCentsSchema,
+  plannedPayment: optionalPlannedPaymentCentsSchema,
+  nextPaymentDueDate: optionalNullableYmd,
   last4: optionalLast4,
   currency: moneyCurrencySchema.default("USD"),
 });

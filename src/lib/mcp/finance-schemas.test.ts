@@ -212,6 +212,56 @@ describe("fin card schemas", () => {
   });
 });
 
+describe("fin card next payment due date + plannedPayment 0", () => {
+  it("accepts plannedPayment 0 and a next payment due date", async () => {
+    const { finAddCardSchema, finUpdateCardSchema } = await import(
+      "./finance-schemas"
+    );
+    const update = finUpdateCardSchema.parse({
+      name: "Bank of America",
+      plannedPayment: 0,
+      nextPaymentDueDate: "2027-01-05",
+    });
+    expect(update.plannedPayment).toBe(0);
+    expect(update.nextPaymentDueDate).toBe("2027-01-05");
+
+    const fromString = finUpdateCardSchema.parse({
+      name: "Bank of America",
+      plannedPayment: "0",
+    });
+    expect(fromString.plannedPayment).toBe(0);
+
+    const untouched = finUpdateCardSchema.parse({ name: "Bank of America" });
+    expect(untouched.plannedPayment).toBeUndefined();
+    expect(untouched.nextPaymentDueDate).toBeUndefined();
+
+    const cleared = finUpdateCardSchema.parse({
+      name: "Bank of America",
+      nextPaymentDueDate: null,
+    });
+    expect(cleared.nextPaymentDueDate).toBeNull();
+
+    expect(
+      finAddCardSchema.safeParse({ name: "X", minPayment: "0" }).success,
+    ).toBe(false);
+    expect(
+      finUpdateCardSchema.safeParse({ name: "X", nextPaymentDueDate: "Jan 5" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("accepts the opening balance flag on transactions", async () => {
+    const { finAddTransactionSchema } = await import("./finance-schemas");
+    const parsed = finAddTransactionSchema.parse({
+      kind: "income",
+      amount: "3622",
+      categoryName: "Salary",
+      isOpeningBalance: true,
+    });
+    expect(parsed.isOpeningBalance).toBe(true);
+  });
+});
+
 describe("fin_update_card patch semantics", () => {
   it("leaves omitted fields undefined (unchanged) and null clears", async () => {
     const { finUpdateCardSchema } = await import("./finance-schemas");

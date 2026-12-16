@@ -66,6 +66,9 @@ function CardForm({
       ? centsToDollarInput(editing.plannedPaymentCents)
       : "",
   );
+  const [nextPaymentDueDate, setNextPaymentDueDate] = useState(
+    editing?.nextPaymentDueDate ?? "",
+  );
   const [statementDay, setStatementDay] = useState(
     editing?.statementDay != null ? String(editing.statementDay) : "",
   );
@@ -90,7 +93,8 @@ function CardForm({
         last4: last4 || null,
         creditLimit: creditLimit || null,
         minPayment: minPayment || null,
-        plannedPayment: plannedPayment || null,
+        plannedPayment: plannedPayment.trim() === "" ? null : plannedPayment,
+        nextPaymentDueDate: nextPaymentDueDate || null,
         statementDay: statementDay || null,
         dueDay: dueDay || null,
         aprPct: aprPct || null,
@@ -167,7 +171,7 @@ function CardForm({
             inputMode="decimal"
             value={plannedPayment}
             onChange={(e) => setPlannedPayment(e.target.value)}
-            placeholder="Planned payment"
+            placeholder="Planned (0 = none)"
             className="h-11"
           />
         </div>
@@ -193,6 +197,23 @@ function CardForm({
             placeholder="APR %"
             className="h-11"
           />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="card-next-due" className="text-sm font-medium">
+            Next payment due
+          </label>
+          <Input
+            id="card-next-due"
+            type="date"
+            value={nextPaymentDueDate}
+            onChange={(e) => setNextPaymentDueDate(e.target.value)}
+            className="h-11"
+          />
+          <p className="text-xs text-muted-foreground">
+            Optional. A card is due only in the month of this date; it moves
+            forward a month each time you log a payment. Leave empty to use the
+            due day.
+          </p>
         </div>
       </div>
       <DrawerFooter>

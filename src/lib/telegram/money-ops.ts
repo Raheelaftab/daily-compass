@@ -25,6 +25,7 @@ import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { formatMoney } from "@/lib/money/format";
 import { markBillPaid } from "@/lib/money/bill-payment";
+import { excludeOpeningBalance } from "@/lib/money/opening";
 import { getMonthPlan } from "@/lib/money/plan-queries";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -288,6 +289,7 @@ export async function cmdMoneySummary(): Promise<string> {
     .where(
       and(
         eq(finTransactions.kind, "income"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -300,6 +302,7 @@ export async function cmdMoneySummary(): Promise<string> {
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -323,6 +326,7 @@ export async function cmdMoneySummary(): Promise<string> {
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -357,6 +361,7 @@ export async function cmdMoneySummary(): Promise<string> {
       and(
         eq(finTransactions.categoryId, finCategories.id),
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -446,6 +451,7 @@ export async function buildMoneyDigestLines(): Promise<string[]> {
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         eq(finTransactions.date, yesterday),
       ),
     );
@@ -458,6 +464,7 @@ export async function buildMoneyDigestLines(): Promise<string[]> {
     .where(
       and(
         eq(finTransactions.kind, "expense"),
+        excludeOpeningBalance,
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -528,7 +535,10 @@ export async function cmdPlan(): Promise<string> {
     );
   }
 
-  const unpaid = plan.timeline.filter((i) => i.status !== "paid");
+  // Cards with no payment due this month ("none") are not unpaid.
+  const unpaid = plan.timeline.filter(
+    (i) => i.status === "due" || i.status === "overdue",
+  );
   if (unpaid.length === 0) {
     lines.push("All bills/cards/loans paid ✓");
   } else {
