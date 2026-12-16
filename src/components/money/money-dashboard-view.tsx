@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { formatShortDate } from "@/lib/dates";
 import type { MoneyDashboardData } from "@/lib/money/dashboard-queries";
 import { formatMoney } from "@/lib/money/format";
+import type { MoneyRightNow } from "@/lib/money/right-now";
 import { formatPayoffMonth } from "@/lib/money/loan-queries";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +60,100 @@ function KpiCard({
   );
 }
 
+function RightNowPanel({ rightNow }: { rightNow: MoneyRightNow }) {
+  const negative = rightNow.realMoneyUsdCents < 0;
+  return (
+    <Card>
+      <CardHeader className="gap-1">
+        <CardDescription className="text-xs font-medium tracking-wide uppercase">
+          Money right now
+        </CardDescription>
+        <CardTitle
+          className={cn(
+            "text-4xl font-semibold tabular-nums",
+            negative && "text-red-600 dark:text-red-400",
+          )}
+        >
+          {formatMoney(rightNow.realMoneyUsdCents)}
+        </CardTitle>
+        <p className="text-xs text-muted-foreground">
+          Real money = cash − cards owed
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <section aria-label="Cash" className="space-y-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="text-sm font-medium">Cash</h3>
+              <span className="text-sm font-semibold tabular-nums">
+                {formatMoney(rightNow.cashUsdCents)}
+              </span>
+            </div>
+            <ul className="space-y-0.5 text-sm text-muted-foreground">
+              {rightNow.cashAccounts.map((account) => (
+                <li
+                  key={account.id}
+                  className="flex items-baseline justify-between gap-2"
+                >
+                  <span>{account.name}</span>
+                  <span className="tabular-nums">
+                    {formatMoney(account.balanceUsdCents)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section aria-label="Cards owed" className="space-y-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="text-sm font-medium">Cards owed</h3>
+              <span className="text-sm font-semibold tabular-nums">
+                {formatMoney(rightNow.cardsOwedUsdCents)}
+              </span>
+            </div>
+            <ul className="space-y-0.5 text-sm text-muted-foreground">
+              {rightNow.cards.map((card) => (
+                <li
+                  key={card.id}
+                  className="flex items-baseline justify-between gap-2"
+                >
+                  <span className="truncate">{card.name}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {formatMoney(card.owedUsdCents)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+        <dl className="grid grid-cols-2 gap-3 border-t pt-3 text-sm">
+          <div>
+            <dt className="text-xs text-muted-foreground">
+              Still due this month
+            </dt>
+            <dd className="text-lg font-semibold tabular-nums">
+              {formatMoney(rightNow.stillDueUsdCents)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">
+              Cash after this month&apos;s dues
+            </dt>
+            <dd
+              className={cn(
+                "text-lg font-semibold tabular-nums",
+                rightNow.cashAfterDuesUsdCents < 0 &&
+                  "text-red-600 dark:text-red-400",
+              )}
+            >
+              {formatMoney(rightNow.cashAfterDuesUsdCents)}
+            </dd>
+          </div>
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
   const [quickOpen, setQuickOpen] = useState(false);
   const [, startTransition] = useTransition();
@@ -87,6 +182,8 @@ export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
         </div>
         <MonthPicker month={data.month} />
       </div>
+
+      <RightNowPanel rightNow={data.rightNow} />
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         <KpiCard label="Income" value={formatMoney(kpis.incomeUsdCents)} />
@@ -146,9 +243,7 @@ export function MoneyDashboardView({ data }: MoneyDashboardViewProps) {
               still unpaid ·{" "}
               {data.plan.timeline.filter((i) => i.status === "paid").length}{" "}
               paid
-              {data.plan.totals.leftToSaveUsdCents != null
-                ? ` · left to save ${formatMoney(data.plan.totals.leftToSaveUsdCents)}`
-                : ""}
+              {` · cash left after plan ${formatMoney(data.plan.totals.cashLeftAfterPlanUsdCents)}`}
             </p>
           )}
         </CardContent>

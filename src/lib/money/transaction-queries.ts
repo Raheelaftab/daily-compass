@@ -1,11 +1,14 @@
-import { and, desc, eq, gte, ilike, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { db } from "@/db";
 import {
   finAccounts,
   finCategories,
+  finLoans,
   finTransactions,
 } from "@/db/schema";
+import { countsTowardSummary, SPENDING_KINDS } from "@/lib/money/opening";
 import {
   currentMonthKey,
   isMonthKey,
@@ -41,7 +44,39 @@ export type FinTransactionRow = {
   note: string | null;
   source: string;
   isOpeningBalance: boolean;
+  /** Destination account of a transfer (e.g. the card a payment went to). */
+  toAccountName: string | null;
+  /** Loan of a loan payment. */
+  loanName: string | null;
 };
+
+const toAccount = alias(finAccounts, "to_account");
+
+/**
+ * Income / Spent / Net for a list of rows. Spent = purchases + loan payments.
+ * Card payments (transfers) and opening balances are never counted.
+ */
+export function computeTransactionTotals(
+  rows: Array<{
+    kind: string;
+    amountUsdCents: number;
+    isOpeningBalance: boolean;
+  }>,
+): FinTransactionListResult["totals"] {
+  let incomeUsdCents = 0;
+  let expenseUsdCents = 0;
+  for (const row of rows) {
+    if (countsTowardSummary(row, "income")) incomeUsdCents += row.amountUsdCents;
+    if (countsTowardSummary(row, "expense")) {
+      expenseUsdCents += row.amountUsdCents;
+    }
+  }
+  return {
+    incomeUsdCents,
+    expenseUsdCents,
+    netUsdCents: incomeUsdCents - expenseUsdCents,
+  };
+}
 
 export type FinTransactionFilters = {
   month?: string;
@@ -150,17 +185,27 @@ export async function listFinTransactions(
     lte(finTransactions.date, to),
   ];
 
-  if (kind === "income" || kind === "expense") {
-    conditions.push(eq(finTransactions.kind, kind));
+  // Spent = purchases + loan payments. "All" also lists card payments
+  // (transfers), which are shown but never counted in the totals.
+  if (kind === "income") {
+    conditions.push(eq(finTransactions.kind, "income"));
+  } else if (kind === "expense") {
+    conditions.push(inArray(finTransactions.kind, [...SPENDING_KINDS]));
   } else {
-    conditions.push(inArray(finTransactions.kind, ["income", "expense"]));
+    conditions.push(
+      inArray(finTransactions.kind, ["income", ...SPENDING_KINDS, "transfer"]),
+    );
   }
 
   if (filters.categoryId != null) {
     conditions.push(eq(finTransactions.categoryId, filters.categoryId));
   }
   if (filters.accountId != null) {
-    conditions.push(eq(finTransactions.accountId, filters.accountId));
+    const accountCondition = or(
+      eq(finTransactions.accountId, filters.accountId),
+      eq(finTransactions.toAccountId, filters.accountId),
+    );
+    if (accountCondition) conditions.push(accountCondition);
   }
   if (filters.q?.trim()) {
     conditions.push(ilike(finTransactions.note, `%${filters.q.trim()}%`));
@@ -181,9 +226,13 @@ export async function listFinTransactions(
       note: finTransactions.note,
       source: finTransactions.source,
       isOpeningBalance: finTransactions.isOpeningBalance,
+      toAccountName: toAccount.name,
+      loanName: finLoans.name,
     })
     .from(finTransactions)
     .leftJoin(finAccounts, eq(finTransactions.accountId, finAccounts.id))
+    .leftJoin(toAccount, eq(finTransactions.toAccountId, toAccount.id))
+    .leftJoin(finLoans, eq(finTransactions.loanId, finLoans.id))
     .leftJoin(
       finCategories,
       eq(finTransactions.categoryId, finCategories.id),
@@ -191,22 +240,9 @@ export async function listFinTransactions(
     .where(and(...conditions))
     .orderBy(desc(finTransactions.date), desc(finTransactions.id));
 
-  let incomeUsdCents = 0;
-  let expenseUsdCents = 0;
-  for (const row of rows) {
-    // Opening balances are listed but are not income/spending.
-    if (row.isOpeningBalance) continue;
-    if (row.kind === "income") incomeUsdCents += row.amountUsdCents;
-    if (row.kind === "expense") expenseUsdCents += row.amountUsdCents;
-  }
-
   return {
     rows,
-    totals: {
-      incomeUsdCents,
-      expenseUsdCents,
-      netUsdCents: incomeUsdCents - expenseUsdCents,
-    },
+    totals: computeTransactionTotals(rows),
     filters: {
       month,
       kind,
@@ -235,9 +271,13 @@ export async function getFinTransactionById(
       note: finTransactions.note,
       source: finTransactions.source,
       isOpeningBalance: finTransactions.isOpeningBalance,
+      toAccountName: toAccount.name,
+      loanName: finLoans.name,
     })
     .from(finTransactions)
     .leftJoin(finAccounts, eq(finTransactions.accountId, finAccounts.id))
+    .leftJoin(toAccount, eq(finTransactions.toAccountId, toAccount.id))
+    .leftJoin(finLoans, eq(finTransactions.loanId, finLoans.id))
     .leftJoin(
       finCategories,
       eq(finTransactions.categoryId, finCategories.id),

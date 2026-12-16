@@ -24,8 +24,12 @@ import {
 import { excludeOpeningBalance } from "@/lib/money/opening";
 import { convertAmountToUsdCents } from "@/lib/money/fx";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
+import { listCashAccountBalances } from "@/lib/money/cash-queries";
+import type { CashAccountLine } from "@/lib/money/right-now";
 import {
+  computeIncomeStillExpectedUsdCents,
   computePlanTotals,
+  computeStillDueUsdCents,
   dueDateInMonth,
   planItemStatus,
   planStatusSortKey,
@@ -63,6 +67,11 @@ export type PlanCardRow = {
   accountId: number;
   last4: string | null;
   balanceOwedCents: number;
+  /**
+   * Still to pay this month (USD cents): 0 unless due/overdue. Pay-in-full
+   * cards use their full remaining balance.
+   */
+  stillDueUsdCents: number;
 };
 
 export type PlanLoanRow = {
@@ -97,11 +106,20 @@ export type MonthPlanData = {
   loans: PlanLoanRow[];
   budgets: PlanBudgetRow[];
   timeline: PlanTimelineItem[];
+  /** Current balance of each cash account (checking, savings, cash). */
+  cashAccounts: CashAccountLine[];
   totals: {
     expectedUsdCents: number;
     paidOrSpentUsdCents: number;
     remainingUsdCents: number;
-    leftToSaveUsdCents: number | null;
+    /** Cash right now (all cash accounts). */
+    cashUsdCents: number;
+    /** Recurring income still to arrive this month. */
+    incomeStillExpectedUsdCents: number;
+    /** Unpaid bills + card payments due + loan payments. */
+    stillDueUsdCents: number;
+    /** Cash right now + income still expected − still due. */
+    cashLeftAfterPlanUsdCents: number;
   };
 };
 
@@ -303,6 +321,19 @@ export async function getMonthPlan(
     );
   }
 
+  const incomeRecurringRows = await db
+    .select({
+      nextDate: finRecurring.nextDate,
+      cycle: finRecurring.cycle,
+      amountCents: finRecurring.amountCents,
+      currency: finRecurring.currency,
+    })
+    .from(finRecurring)
+    .where(
+      and(eq(finRecurring.active, true), eq(finRecurring.kind, "income")),
+    );
+  const cashAccounts = await listCashAccountBalances(settings.rates);
+
   const cardBalances = await listCreditCards(today);
   const balanceById = new Map(
     cardBalances.cards.map((c) => [c.id, c.balanceOwedCents]),
@@ -347,6 +378,15 @@ export async function getMonthPlan(
       settings.rates,
     );
     const dueDate = resolved.dueDate;
+    const isUnpaid = resolved.status === "due" || resolved.status === "overdue";
+    // Pay-in-full cards: what is still due is the full remaining balance.
+    const stillDueUsdCents = isUnpaid
+      ? convertAmountToUsdCents(
+          payInFull ? balanceOwedCents : countedAmountCents,
+          account.currency,
+          settings.rates,
+        )
+      : 0;
 
     cards.push({
       kind: "card",
@@ -360,6 +400,7 @@ export async function getMonthPlan(
       accountId: account.id,
       last4: account.last4,
       balanceOwedCents,
+      stillDueUsdCents,
     });
   }
 
@@ -460,6 +501,26 @@ export async function getMonthPlan(
   );
   const budgetSpentUsdCents = budgets.reduce((s, r) => s + r.spentUsdCents, 0);
 
+  const stillDueUsdCents = computeStillDueUsdCents({ bills, cards, loans });
+  const incomeStillExpectedUsdCents = computeIncomeStillExpectedUsdCents({
+    items: incomeRecurringRows.map((row) => ({
+      nextDate: row.nextDate,
+      cycle: row.cycle as RecurringCycle,
+      amountUsdCents: convertAmountToUsdCents(
+        row.amountCents,
+        row.currency,
+        settings.rates,
+      ),
+    })),
+    monthFrom: from,
+    monthTo: to,
+    today,
+  });
+  const cashUsdCents = cashAccounts.reduce(
+    (sum, a) => sum + a.balanceUsdCents,
+    0,
+  );
+
   return {
     month,
     today,
@@ -469,6 +530,7 @@ export async function getMonthPlan(
     loans,
     budgets,
     timeline,
+    cashAccounts,
     totals: computePlanTotals({
       billExpectedUsdCents,
       billPaidUsdCents,
@@ -478,7 +540,9 @@ export async function getMonthPlan(
       loanPaidUsdCents,
       budgetExpectedUsdCents,
       budgetSpentUsdCents,
-      incomeUsdCents,
+      cashUsdCents,
+      incomeStillExpectedUsdCents,
+      stillDueUsdCents,
     }),
   };
 }

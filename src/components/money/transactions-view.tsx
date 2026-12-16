@@ -265,7 +265,16 @@ export function TransactionsView({
             >
               <div className="min-w-0 space-y-0.5">
                 <p className="truncate text-sm font-medium">
-                  {row.categoryName ?? "Uncategorized"}
+                  {row.kind === "transfer"
+                    ? `Card payment${row.toAccountName ? ` · ${row.toAccountName}` : ""}`
+                    : row.kind === "loan_payment"
+                      ? (row.loanName ?? "Loan payment")
+                      : (row.categoryName ?? "Uncategorized")}
+                  {row.kind === "transfer" ? (
+                    <Badge variant="outline" className="ml-2">
+                      Transfer
+                    </Badge>
+                  ) : null}
                   {row.isOpeningBalance ? (
                     <Badge variant="secondary" className="ml-2">
                       Opening
@@ -280,35 +289,47 @@ export function TransactionsView({
               <div className="flex shrink-0 items-center gap-1">
                 <span
                   className={`text-sm font-semibold tabular-nums ${
-                    row.kind === "income" ? "text-chart-2" : ""
+                    row.kind === "income"
+                      ? "text-chart-2"
+                      : row.kind === "transfer"
+                        ? "text-muted-foreground"
+                        : ""
                   }`}
                 >
-                  {row.kind === "income" ? "+" : "−"}
+                  {row.kind === "income"
+                    ? "+"
+                    : row.kind === "transfer"
+                      ? ""
+                      : "−"}
                   {formatMoney(row.amountCents, row.currency)}
                 </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11"
-                  aria-label="Edit"
-                  onClick={() => {
-                    setEditing(row);
-                    setFormOpen(true);
-                  }}
-                >
-                  <Pencil className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 text-destructive"
-                  aria-label="Delete"
-                  onClick={() => onDelete(row)}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
+                {row.kind === "income" || row.kind === "expense" ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11"
+                      aria-label="Edit"
+                      onClick={() => {
+                        setEditing(row);
+                        setFormOpen(true);
+                      }}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 text-destructive"
+                      aria-label="Delete"
+                      onClick={() => onDelete(row)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </>
+                ) : null}
               </div>
             </li>
           ))}

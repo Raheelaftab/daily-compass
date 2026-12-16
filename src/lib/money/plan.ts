@@ -1,4 +1,5 @@
 import { dateOnDayOfMonth } from "@/lib/money/cards";
+import { computeCashLeftAfterPlan } from "@/lib/money/right-now";
 import {
   advanceRecurringDate,
   retreatRecurringDate,
@@ -91,7 +92,12 @@ export function computePlanTotals(input: {
   loanPaidUsdCents: number;
   budgetExpectedUsdCents: number;
   budgetSpentUsdCents: number;
-  incomeUsdCents: number;
+  /** Cash right now (all cash accounts). */
+  cashUsdCents: number;
+  /** Recurring income still to arrive this month. */
+  incomeStillExpectedUsdCents: number;
+  /** Unpaid bills + card payments due + loan payments this month. */
+  stillDueUsdCents: number;
 }) {
   const expectedUsdCents =
     input.billExpectedUsdCents +
@@ -104,17 +110,76 @@ export function computePlanTotals(input: {
     input.loanPaidUsdCents +
     input.budgetSpentUsdCents;
   const remainingUsdCents = Math.max(0, expectedUsdCents - paidOrSpentUsdCents);
-  const leftToSaveUsdCents =
-    input.incomeUsdCents > 0
-      ? input.incomeUsdCents - expectedUsdCents
-      : null;
+  const cashLeftAfterPlanUsdCents = computeCashLeftAfterPlan({
+    cashUsdCents: input.cashUsdCents,
+    incomeStillExpectedUsdCents: input.incomeStillExpectedUsdCents,
+    stillDueUsdCents: input.stillDueUsdCents,
+  });
 
   return {
     expectedUsdCents,
     paidOrSpentUsdCents,
     remainingUsdCents,
-    leftToSaveUsdCents,
+    cashUsdCents: input.cashUsdCents,
+    incomeStillExpectedUsdCents: input.incomeStillExpectedUsdCents,
+    stillDueUsdCents: input.stillDueUsdCents,
+    cashLeftAfterPlanUsdCents,
   };
+}
+
+/**
+ * Still due this month: unpaid (due or overdue) bills, card payments and loan
+ * payments. Pay-in-full cards use their remaining balance (`stillDueUsdCents`
+ * on the card row) so the goal stays every card at $0.
+ */
+export function computeStillDueUsdCents(input: {
+  bills: Array<{ status: PlanItemStatus; amountUsdCents: number }>;
+  cards: Array<{ status: PlanItemStatus; stillDueUsdCents: number }>;
+  loans: Array<{ status: PlanItemStatus; amountUsdCents: number }>;
+}): number {
+  const unpaid = (status: PlanItemStatus) =>
+    status === "due" || status === "overdue";
+  let total = 0;
+  for (const row of input.bills) {
+    if (unpaid(row.status)) total += Math.round(row.amountUsdCents);
+  }
+  for (const row of input.cards) {
+    if (unpaid(row.status)) total += Math.round(row.stillDueUsdCents);
+  }
+  for (const row of input.loans) {
+    if (unpaid(row.status)) total += Math.round(row.amountUsdCents);
+  }
+  return total;
+}
+
+/**
+ * Recurring income still to arrive in the month: scheduled occurrences from
+ * today (or the month start, for a future month) through the month end.
+ * Occurrences before today are treated as already received or skipped.
+ */
+export function computeIncomeStillExpectedUsdCents(input: {
+  items: Array<{
+    nextDate: string;
+    cycle: RecurringCycle;
+    amountUsdCents: number;
+  }>;
+  monthFrom: string;
+  monthTo: string;
+  today: string;
+}): number {
+  const from = input.today > input.monthFrom ? input.today : input.monthFrom;
+  if (from > input.monthTo) return 0;
+  let total = 0;
+  for (const item of input.items) {
+    const occurrences = scheduledOccurrencesInMonth(
+      item.nextDate,
+      item.cycle,
+      from,
+      input.monthTo,
+    );
+    total += occurrences.length * Math.round(item.amountUsdCents);
+  }
+  return total;
 }
 
 const OCCURRENCE_GUARD = 600;

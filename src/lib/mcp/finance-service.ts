@@ -40,7 +40,12 @@ import { McpToolError } from "@/lib/mcp/service";
 import { listCreditCards } from "@/lib/money/card-queries";
 import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { markBillPaid } from "@/lib/money/bill-payment";
-import { excludeOpeningBalance } from "@/lib/money/opening";
+import { sumLoanPaymentsUsdCents } from "@/lib/money/loan-spending";
+import {
+  excludeOpeningBalance,
+  SPENDING_KINDS,
+  summaryTransactions,
+} from "@/lib/money/opening";
 import { getMonthPlan } from "@/lib/money/plan-queries";
 
 import type {
@@ -84,8 +89,7 @@ async function sumKind(
     .from(finTransactions)
     .where(
       and(
-        eq(finTransactions.kind, kind),
-        excludeOpeningBalance,
+        summaryTransactions(kind),
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -161,12 +165,15 @@ export async function finMonthSummary(input: FinMonthSummaryInput) {
     })
     .filter((row) => row.spent.cents > 0 || row.budget != null);
 
-  const split = computeFixedVariableSplit(
-    byCategory.map((row) => ({
+  // Loan payments are spending with no category: a fixed cost.
+  const loanPaymentsUsdCents = await sumLoanPaymentsUsdCents(from, to);
+  const split = computeFixedVariableSplit([
+    ...byCategory.map((row) => ({
       costType: row.costType,
       spentUsdCents: row.spent.cents,
     })),
-  );
+    { costType: "fixed", spentUsdCents: loanPaymentsUsdCents },
+  ]);
 
   return {
     month,
@@ -196,10 +203,20 @@ export async function finListTransactions(input: FinListTransactionsInput) {
     lte(finTransactions.date, to),
   ];
 
-  if (input.kind === "income" || input.kind === "expense") {
-    conditions.push(eq(finTransactions.kind, input.kind));
+  // "expense" includes loan payments (spending). "all" also lists transfers
+  // (card payments), which are not income or spending.
+  if (input.kind === "income") {
+    conditions.push(eq(finTransactions.kind, "income"));
+  } else if (input.kind === "expense") {
+    conditions.push(inArray(finTransactions.kind, [...SPENDING_KINDS]));
   } else {
-    conditions.push(inArray(finTransactions.kind, ["income", "expense"]));
+    conditions.push(
+      inArray(finTransactions.kind, [
+        "income",
+        ...SPENDING_KINDS,
+        "transfer",
+      ]),
+    );
   }
 
   if (input.categoryName) {
@@ -693,10 +710,10 @@ export async function finMonthPlan(input: FinMonthPlanInput) {
       expected: moneyPayload(plan.totals.expectedUsdCents),
       paidOrSpent: moneyPayload(plan.totals.paidOrSpentUsdCents),
       remaining: moneyPayload(plan.totals.remainingUsdCents),
-      leftToSave:
-        plan.totals.leftToSaveUsdCents != null
-          ? moneyPayload(plan.totals.leftToSaveUsdCents)
-          : null,
+      cash: moneyPayload(plan.totals.cashUsdCents),
+      incomeStillExpected: moneyPayload(plan.totals.incomeStillExpectedUsdCents),
+      stillDue: moneyPayload(plan.totals.stillDueUsdCents),
+      cashLeftAfterPlan: moneyPayload(plan.totals.cashLeftAfterPlanUsdCents),
     },
     bills: plan.bills.map((row) => ({
       id: row.id,

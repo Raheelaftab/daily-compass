@@ -25,7 +25,10 @@ import { checkAndSendCardUtilizationAlerts } from "@/lib/money/card-alerts";
 import { convertAmountToUsdCents, fxRateToUsd } from "@/lib/money/fx";
 import { formatMoney } from "@/lib/money/format";
 import { markBillPaid } from "@/lib/money/bill-payment";
-import { excludeOpeningBalance } from "@/lib/money/opening";
+import {
+  excludeOpeningBalance,
+  summaryTransactions,
+} from "@/lib/money/opening";
 import { getMonthPlan } from "@/lib/money/plan-queries";
 import { getOrCreateFinSettings } from "@/lib/money/queries";
 import {
@@ -288,8 +291,7 @@ export async function cmdMoneySummary(): Promise<string> {
     .from(finTransactions)
     .where(
       and(
-        eq(finTransactions.kind, "income"),
-        excludeOpeningBalance,
+        summaryTransactions("income"),
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -301,8 +303,7 @@ export async function cmdMoneySummary(): Promise<string> {
     .from(finTransactions)
     .where(
       and(
-        eq(finTransactions.kind, "expense"),
-        excludeOpeningBalance,
+        summaryTransactions("expense"),
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -450,8 +451,7 @@ export async function buildMoneyDigestLines(): Promise<string[]> {
     .from(finTransactions)
     .where(
       and(
-        eq(finTransactions.kind, "expense"),
-        excludeOpeningBalance,
+        summaryTransactions("expense"),
         eq(finTransactions.date, yesterday),
       ),
     );
@@ -463,8 +463,7 @@ export async function buildMoneyDigestLines(): Promise<string[]> {
     .from(finTransactions)
     .where(
       and(
-        eq(finTransactions.kind, "expense"),
-        excludeOpeningBalance,
+        summaryTransactions("expense"),
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -529,11 +528,9 @@ export async function cmdPlan(): Promise<string> {
     `Plan ${plan.month}:`,
     `Expected ${formatMoney(plan.totals.expectedUsdCents)} · paid ${formatMoney(plan.totals.paidOrSpentUsdCents)} · left ${formatMoney(plan.totals.remainingUsdCents)}`,
   ];
-  if (plan.totals.leftToSaveUsdCents != null) {
-    lines.push(
-      `Income ${formatMoney(plan.incomeUsdCents)} − expected = ${formatMoney(plan.totals.leftToSaveUsdCents)} to save`,
-    );
-  }
+  lines.push(
+    `Cash left after plan: ${formatMoney(plan.totals.cashLeftAfterPlanUsdCents)} (cash ${formatMoney(plan.totals.cashUsdCents)} + income due ${formatMoney(plan.totals.incomeStillExpectedUsdCents)} − still due ${formatMoney(plan.totals.stillDueUsdCents)})`,
+  );
 
   // Cards with no payment due this month ("none") are not unpaid.
   const unpaid = plan.timeline.filter(

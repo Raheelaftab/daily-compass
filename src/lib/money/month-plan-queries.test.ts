@@ -57,6 +57,19 @@ vi.mock("@/lib/money/card-queries", () => ({
   listCreditCards: async () => ({ cards: cardRows }),
 }));
 
+const { cashLines } = vi.hoisted(() => ({
+  cashLines: [] as Array<{
+    id: number;
+    name: string;
+    type: string;
+    balanceUsdCents: number;
+  }>,
+}));
+
+vi.mock("@/lib/money/cash-queries", () => ({
+  listCashAccountBalances: async () => cashLines,
+}));
+
 import { getMonthlyMoneyReport } from "./monthly-money";
 import { getMonthPlan } from "./plan-queries";
 
@@ -84,7 +97,8 @@ function account(overrides: Record<string, unknown>) {
 /**
  * getMonthPlan queries run in this order (all started inside Promise.all):
  * income, recurring, expenses, card accounts, card transfers, loans,
- * loan payments, budget categories; then card installments.
+ * loan payments, budget categories; then card installments and recurring
+ * income.
  */
 function queuePlan(input: {
   cards: Array<ReturnType<typeof account>>;
@@ -104,6 +118,7 @@ function queuePlan(input: {
     [],
     [],
     [],
+    [],
   ];
 }
 
@@ -113,6 +128,7 @@ describe("getMonthPlan: card next payment due date", () => {
     state.wheres = [];
     selectMock.mockClear();
     cardRows.length = 0;
+    cashLines.length = 0;
   });
 
   it("does not show cards as overdue or count them when the next payment is in a later month", async () => {
@@ -241,6 +257,47 @@ describe("getMonthPlan: card next payment due date", () => {
   });
 });
 
+describe("getMonthPlan: still due and cash left after plan", () => {
+  beforeEach(() => {
+    state.results = [];
+    state.wheres = [];
+    cardRows.length = 0;
+    cashLines.length = 0;
+  });
+
+  it("uses the full balance for pay-in-full cards and ignores cards with no payment due", async () => {
+    cashLines.push(
+      { id: 1, name: "Cash", type: "cash", balanceUsdCents: 0 },
+      { id: 2, name: "Checking", type: "checking", balanceUsdCents: 460_659 },
+    );
+    cardRows.push(
+      { id: 10, balanceOwedCents: 162_091 },
+      { id: 3, balanceOwedCents: 292_026 },
+    );
+    queuePlan({
+      cards: [
+        // Pay-in-full card due Dec 27: the whole balance is still due.
+        account({ id: 10, name: "Wells Fargo", dueDay: 27 }),
+        // Paid early, next payment in January: nothing due this month.
+        account({
+          id: 3,
+          name: "Bank of America",
+          dueDay: 5,
+          plannedPaymentCents: 10_000,
+          nextPaymentDueDate: "2027-01-05",
+        }),
+      ],
+    });
+
+    const plan = await getMonthPlan("2026-12", "2026-12-16");
+    expect(plan.totals.cashUsdCents).toBe(460_659);
+    expect(plan.totals.stillDueUsdCents).toBe(162_091);
+    expect(plan.totals.incomeStillExpectedUsdCents).toBe(0);
+    expect(plan.totals.cashLeftAfterPlanUsdCents).toBe(460_659 - 162_091);
+    expect(plan.cashAccounts).toHaveLength(2);
+  });
+});
+
 describe("opening balances are left out of summaries", () => {
   beforeEach(() => {
     state.results = [];
@@ -278,10 +335,11 @@ describe("opening balances are left out of summaries", () => {
   });
 
   it("excludes opening-balance entries from the month summary report", async () => {
-    state.results = [[{ total: 0 }], [{ total: 0 }], []];
+    state.results = [[{ total: 0 }], [{ total: 0 }], [{ total: 0 }], []];
     await getMonthlyMoneyReport("2026-12");
 
-    expect(state.wheres).toHaveLength(3);
+    // income, spending, loan payments, spending by category
+    expect(state.wheres).toHaveLength(4);
     for (const condition of state.wheres) {
       expect(renderWhere(condition)).toContain('"is_opening_balance" = $');
     }

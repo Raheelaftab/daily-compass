@@ -47,7 +47,7 @@ describe("dueDateInMonth + sort", () => {
 });
 
 describe("computePlanTotals", () => {
-  it("sums expected, paid/spent, remaining, and left to save", () => {
+  it("sums expected, paid/spent, remaining, and cash left after plan", () => {
     const totals = computePlanTotals({
       billExpectedUsdCents: 100_00,
       billPaidUsdCents: 50_00,
@@ -57,15 +57,18 @@ describe("computePlanTotals", () => {
       loanPaidUsdCents: 0,
       budgetExpectedUsdCents: 400_00,
       budgetSpentUsdCents: 100_00,
-      incomeUsdCents: 1_000_00,
+      cashUsdCents: 1_000_00,
+      incomeStillExpectedUsdCents: 300_00,
+      stillDueUsdCents: 250_00,
     });
     expect(totals.expectedUsdCents).toBe(730_00);
     expect(totals.paidOrSpentUsdCents).toBe(180_00);
     expect(totals.remainingUsdCents).toBe(550_00);
-    expect(totals.leftToSaveUsdCents).toBe(270_00);
+    // cash + income still expected − still due
+    expect(totals.cashLeftAfterPlanUsdCents).toBe(1_050_00);
   });
 
-  it("omits left to save when no income", () => {
+  it("goes negative when dues exceed cash plus expected income", () => {
     const totals = computePlanTotals({
       billExpectedUsdCents: 10_00,
       billPaidUsdCents: 0,
@@ -75,9 +78,11 @@ describe("computePlanTotals", () => {
       loanPaidUsdCents: 0,
       budgetExpectedUsdCents: 0,
       budgetSpentUsdCents: 0,
-      incomeUsdCents: 0,
+      cashUsdCents: 5_00,
+      incomeStillExpectedUsdCents: 0,
+      stillDueUsdCents: 10_00,
     });
-    expect(totals.leftToSaveUsdCents).toBeNull();
+    expect(totals.cashLeftAfterPlanUsdCents).toBe(-5_00);
   });
 });
 
@@ -320,7 +325,9 @@ describe("paid bills", () => {
       loanPaidUsdCents: 10_00,
       budgetExpectedUsdCents: 100_00,
       budgetSpentUsdCents: spent.get(13) ?? 0,
-      incomeUsdCents: 500_00,
+      cashUsdCents: 500_00,
+      incomeStillExpectedUsdCents: 0,
+      stillDueUsdCents: 0,
     });
     expect(totals.paidOrSpentUsdCents).toBe(50_00 + 15_00 + 10_00 + 20_00);
     expect(totals.expectedUsdCents).toBe(50_00 + 30_00 + 40_00 + 100_00);

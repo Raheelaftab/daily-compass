@@ -225,21 +225,25 @@ export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
         <Card className="gap-1 py-3">
           <CardHeader className="gap-1 px-3 sm:px-4">
             <CardDescription className="text-[10px] font-medium tracking-wide uppercase sm:text-xs">
-              {totals.leftToSaveUsdCents != null ? "Left to save" : "Income"}
+              Cash left after plan
             </CardDescription>
-            <CardTitle className="text-lg font-semibold tabular-nums sm:text-xl">
-              {totals.leftToSaveUsdCents != null
-                ? formatMoney(totals.leftToSaveUsdCents)
-                : formatMoney(data.incomeUsdCents)}
+            <CardTitle
+              className={cn(
+                "text-lg font-semibold tabular-nums sm:text-xl",
+                totals.cashLeftAfterPlanUsdCents < 0 &&
+                  "text-red-600 dark:text-red-400",
+              )}
+            >
+              {formatMoney(totals.cashLeftAfterPlanUsdCents)}
             </CardTitle>
           </CardHeader>
-          {totals.leftToSaveUsdCents != null ? (
-            <CardContent className="px-3 sm:px-4">
-              <p className="text-xs text-muted-foreground">
-                Income {formatMoney(data.incomeUsdCents)} − expected
-              </p>
-            </CardContent>
-          ) : null}
+          <CardContent className="px-3 sm:px-4">
+            <p className="text-xs text-muted-foreground">
+              Cash {formatMoney(totals.cashUsdCents)} + income expected{" "}
+              {formatMoney(totals.incomeStillExpectedUsdCents)} − still due{" "}
+              {formatMoney(totals.stillDueUsdCents)}
+            </p>
+          </CardContent>
         </Card>
       </div>
 

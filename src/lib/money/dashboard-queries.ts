@@ -2,7 +2,10 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { finCategories, finTransactions } from "@/db/schema";
-import { excludeOpeningBalance } from "@/lib/money/opening";
+import {
+  excludeOpeningBalance,
+  summaryTransactions,
+} from "@/lib/money/opening";
 import {
   currentMonthKey,
   formatMonthLabel,
@@ -24,7 +27,14 @@ import {
   listLeftToSpend,
   type LeftToSpendRow,
 } from "@/lib/money/budget-alerts";
+import { convertAmountToUsdCents } from "@/lib/money/fx";
 import { listFinGoals } from "@/lib/money/goal-queries";
+import { sumLoanPaymentsUsdCents } from "@/lib/money/loan-spending";
+import { getOrCreateFinSettings } from "@/lib/money/queries";
+import {
+  computeMoneyRightNow,
+  type MoneyRightNow,
+} from "@/lib/money/right-now";
 import { listFinLoans } from "@/lib/money/loan-queries";
 import {
   listUpcomingRecurring,
@@ -52,6 +62,8 @@ export type MoneyDashboardData = {
   kpis: MonthKpis;
   categories: CategorySpendRow[];
   fixedVariable: FixedVariableSplit;
+  /** Cash, cards owed, and real money right now. */
+  rightNow: MoneyRightNow;
   leftToSpend: {
     rows: LeftToSpendRow[];
     nonFixedLeftUsdCents: number;
@@ -80,8 +92,7 @@ async function sumKindUsd(
     .from(finTransactions)
     .where(
       and(
-        eq(finTransactions.kind, kind),
-        excludeOpeningBalance,
+        summaryTransactions(kind),
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -202,6 +213,8 @@ export async function getMoneyDashboard(
     accounts,
     expenseCategories,
     incomeCategories,
+    loanPaymentsUsdCents,
+    settings,
   ] = await Promise.all([
     sumKindUsd("income", from, to),
     sumKindUsd("expense", from, to),
@@ -216,13 +229,34 @@ export async function getMoneyDashboard(
     listFinAccounts(),
     listCategoriesRecentFirst("expense"),
     listCategoriesRecentFirst("income"),
+    sumLoanPaymentsUsdCents(from, to),
+    getOrCreateFinSettings(),
   ]);
+
+  const rightNow = computeMoneyRightNow({
+    cashAccounts: plan.cashAccounts,
+    cards: cards.cards.map((card) => ({
+      id: card.id,
+      name: card.name,
+      owedUsdCents: convertAmountToUsdCents(
+        card.balanceOwedCents,
+        card.currency,
+        settings.rates,
+      ),
+    })),
+    stillDueUsdCents: plan.totals.stillDueUsdCents,
+  });
 
   return {
     month,
     kpis: computeMonthKpis(incomeUsdCents, spentUsdCents),
     categories,
-    fixedVariable: computeFixedVariableSplit(categories),
+    // Loan payments are spending with no category: a fixed cost.
+    fixedVariable: computeFixedVariableSplit([
+      ...categories,
+      { costType: "fixed", spentUsdCents: loanPaymentsUsdCents },
+    ]),
+    rightNow,
     leftToSpend,
     cards,
     plan,

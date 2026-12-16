@@ -3,7 +3,11 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { finCategories, finTransactions } from "@/db/schema";
 import { isMonthKey, monthEnd, monthStart } from "@/lib/dates";
-import { excludeOpeningBalance } from "@/lib/money/opening";
+import { sumLoanPaymentsUsdCents } from "@/lib/money/loan-spending";
+import {
+  excludeOpeningBalance,
+  summaryTransactions,
+} from "@/lib/money/opening";
 import {
   computeFixedVariableSplit,
   computeMonthKpis,
@@ -41,8 +45,7 @@ export async function getMonthlyMoneyReport(
     .from(finTransactions)
     .where(
       and(
-        eq(finTransactions.kind, "income"),
-        excludeOpeningBalance,
+        summaryTransactions("income"),
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
@@ -55,12 +58,13 @@ export async function getMonthlyMoneyReport(
     .from(finTransactions)
     .where(
       and(
-        eq(finTransactions.kind, "expense"),
-        excludeOpeningBalance,
+        summaryTransactions("expense"),
         gte(finTransactions.date, from),
         lte(finTransactions.date, to),
       ),
     );
+
+  const loanPaymentsUsdCents = await sumLoanPaymentsUsdCents(from, to);
 
   const incomeUsdCents = Math.round(Number(incomeAgg?.total ?? 0));
   const spentUsdCents = Math.round(Number(spentAgg?.total ?? 0));
@@ -94,12 +98,14 @@ export async function getMonthlyMoneyReport(
     )
     .orderBy(sql`sum(${finTransactions.amountUsdCents}) desc`);
 
-  const split = computeFixedVariableSplit(
-    byCat.map((row) => ({
+  // Loan payments are spending with no category: count them as a fixed cost.
+  const split = computeFixedVariableSplit([
+    ...byCat.map((row) => ({
       costType: row.costType,
       spentUsdCents: Math.round(Number(row.total)),
     })),
-  );
+    { costType: "fixed", spentUsdCents: loanPaymentsUsdCents },
+  ]);
 
   return {
     monthKey,
