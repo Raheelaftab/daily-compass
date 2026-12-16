@@ -611,3 +611,19 @@ export const saveFinMonthPlanSchema = z.object({
     .min(1, "Plan can't be empty")
     .max(20000, "Plan must be 20,000 characters or fewer"),
 });
+
+/** Expected paycheck (USD) shown on /money/plan until marked received. */
+export const createFinExpectedIncomeSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date"),
+  amount: moneyAmountCentsSchema,
+  note: optionalNote,
+});
+
+export const setFinExpectedIncomeReceivedSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  received: z.boolean(),
+});
+
+export const finExpectedIncomeIdSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});

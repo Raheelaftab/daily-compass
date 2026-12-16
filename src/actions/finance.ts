@@ -34,6 +34,7 @@ import {
 import {
   createFinCardInstallmentSchema,
   createFinCardSchema,
+  createFinExpectedIncomeSchema,
   createFinCategoryRuleSchema,
   createFinCategorySchema,
   createFinGoalContributionSchema,
@@ -45,6 +46,8 @@ import {
   deleteFinCategoryRuleSchema,
   deleteFinTransactionSchema,
   finCardIdSchema,
+  finExpectedIncomeIdSchema,
+  setFinExpectedIncomeReceivedSchema,
   finCardInstallmentIdSchema,
   finCategoryIdSchema,
   finGoalIdSchema,
@@ -64,6 +67,11 @@ import {
   saveFinMonthPlanSchema,
   updateFinTransactionSchema,
 } from "@/lib/validators";
+import {
+  createExpectedIncome,
+  deleteExpectedIncome,
+  setExpectedIncomeReceived,
+} from "@/lib/money/expected-income-queries";
 import { upsertSavedMonthPlan } from "@/lib/money/saved-plan-queries";
 
 function revalidateMoneyPaths() {
@@ -1314,6 +1322,55 @@ export async function saveFinMonthPlan(input: unknown): Promise<ActionResult> {
     return fail(parsed.error.issues[0]?.message ?? "Invalid plan");
   }
   await upsertSavedMonthPlan(parsed.data.month, parsed.data.content);
+  revalidatePath("/money/plan");
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Expected paychecks (counted in the plan's "Clear the cards" math)
+// ---------------------------------------------------------------------------
+
+export async function createFinExpectedIncome(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = createFinExpectedIncomeSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid paycheck");
+  }
+  await createExpectedIncome({
+    date: parsed.data.date,
+    amountCents: parsed.data.amount,
+    note: parsed.data.note,
+  });
+  revalidatePath("/money/plan");
+  return ok();
+}
+
+/** Mark an expected paycheck received (or undo) so it is not counted twice. */
+export async function setFinExpectedIncomeReceived(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = setFinExpectedIncomeReceivedSchema.safeParse(input);
+  if (!parsed.success) return fail("Invalid paycheck");
+  const found = await setExpectedIncomeReceived(
+    parsed.data.id,
+    parsed.data.received,
+  );
+  if (!found) return fail("Paycheck not found");
+  revalidatePath("/money/plan");
+  return ok();
+}
+
+export async function deleteFinExpectedIncome(
+  input: unknown,
+): Promise<ActionResult> {
+  await requireSession();
+  const parsed = finExpectedIncomeIdSchema.safeParse(input);
+  if (!parsed.success) return fail("Invalid paycheck");
+  const found = await deleteExpectedIncome(parsed.data.id);
+  if (!found) return fail("Paycheck not found");
   revalidatePath("/money/plan");
   return ok();
 }

@@ -327,6 +327,24 @@ export const finMonthPlans = pgTable("fin_month_plans", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 
+/**
+ * Paychecks I expect (date + amount + note). Counted in the plan's "Clear the
+ * cards" math until marked received (then the real income transaction counts).
+ */
+export const finExpectedIncome = pgTable(
+  "fin_expected_income",
+  {
+    id: serial("id").primaryKey(),
+    date: date("date").notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(), // USD
+    note: text("note"),
+    received: boolean("received").notNull().default(false),
+    receivedAt: timestamp("received_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index("fin_expected_income_date_idx").on(t.date)],
+);
+
 export const finGoals = pgTable("fin_goals", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),

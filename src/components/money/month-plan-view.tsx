@@ -7,6 +7,7 @@ import {
   markFinRecurringPaid,
   undoFinRecurringPaid,
 } from "@/actions/finance";
+import { ClearCardsBox } from "@/components/money/clear-cards-box";
 import { MoneySubnav } from "@/components/money/money-subnav";
 import { MonthPicker } from "@/components/money/month-picker";
 import { ProgressBar } from "@/components/money/progress-bar";
@@ -24,6 +25,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatMonthLabel, formatShortDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money/format";
+import type { ClearCardsData } from "@/lib/money/clear-cards-queries";
 import type { PlanItemStatus } from "@/lib/money/plan";
 import type {
   MonthPlanData,
@@ -35,6 +37,7 @@ import { cn } from "@/lib/utils";
 type MonthPlanViewProps = {
   data: MonthPlanData;
   savedPlan?: SavedMonthPlan | null;
+  clearCards?: ClearCardsData | null;
 };
 
 function statusLabel(status: PlanItemStatus): string {
@@ -139,7 +142,11 @@ function TimelineRow({
   );
 }
 
-export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
+export function MonthPlanView({
+  data,
+  savedPlan,
+  clearCards,
+}: MonthPlanViewProps) {
   const [pending, startTransition] = useTransition();
   const { totals } = data;
 
@@ -178,19 +185,7 @@ export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
     });
   }
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-4 pb-8">
-      <MoneySubnav />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Monthly plan</h1>
-          <p className="text-sm text-muted-foreground">
-            Expected vs paid · {formatMonthLabel(data.month)}
-          </p>
-        </div>
-        <MonthPicker month={data.month} basePath="/money/plan" />
-      </div>
-
+  const summaryTiles = (
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         <Card className="gap-1 py-3">
           <CardHeader className="gap-1 px-3 sm:px-4">
@@ -246,6 +241,30 @@ export function MonthPlanView({ data, savedPlan }: MonthPlanViewProps) {
           </CardContent>
         </Card>
       </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4 pb-8">
+      <MoneySubnav />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Monthly plan</h1>
+          <p className="text-sm text-muted-foreground">
+            Expected vs paid · {formatMonthLabel(data.month)}
+          </p>
+        </div>
+        <MonthPicker month={data.month} basePath="/money/plan" />
+      </div>
+
+      {clearCards && data.month >= data.today.slice(0, 7) ? (
+        <ClearCardsBox
+          data={clearCards}
+          today={data.today}
+          details={summaryTiles}
+        />
+      ) : (
+        summaryTiles
+      )}
 
       <SavedPlanCard
         content={savedPlan?.content ?? ""}

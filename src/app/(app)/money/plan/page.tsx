@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { MonthPlanView } from "@/components/money/month-plan-view";
 import { isMonthKey } from "@/lib/dates";
+import { getClearCards } from "@/lib/money/clear-cards-queries";
 import { getMonthPlan } from "@/lib/money/plan-queries";
 import { getSavedMonthPlan } from "@/lib/money/saved-plan-queries";
 
@@ -19,7 +20,14 @@ async function MonthPlanContent({ searchParams }: PageProps) {
   // Written plan is optional; never let it break the plan page (e.g. before
   // the fin_month_plans migration has been applied).
   const savedPlan = await getSavedMonthPlan(data.month).catch(() => null);
-  return <MonthPlanView data={data} savedPlan={savedPlan} />;
+  const clearCards = await getClearCards(data);
+  return (
+    <MonthPlanView
+      data={data}
+      savedPlan={savedPlan}
+      clearCards={clearCards}
+    />
+  );
 }
 
 export default function MoneyPlanPage(props: PageProps) {

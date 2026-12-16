@@ -72,6 +72,17 @@ export type PlanCardRow = {
    * cards use their full remaining balance.
    */
   stillDueUsdCents: number;
+  /** No planned/min payment and no installments: the full balance is due. */
+  payInFull: boolean;
+  /** Live balance owed, in USD cents. */
+  balanceOwedUsdCents: number;
+  /** Card payments logged this month (USD cents). */
+  paidUsdCents: number;
+  /** Monthly payment (planned/min + installments), 0 for pay-in-full cards. */
+  monthlyPaymentUsdCents: number;
+  nextPaymentDueDate: string | null;
+  /** A payment falls due this month, or was already paid this month. */
+  dueThisMonth: boolean;
 };
 
 export type PlanLoanRow = {
@@ -401,6 +412,22 @@ export async function getMonthPlan(
       last4: account.last4,
       balanceOwedCents,
       stillDueUsdCents,
+      payInFull,
+      balanceOwedUsdCents: convertAmountToUsdCents(
+        balanceOwedCents,
+        account.currency,
+        settings.rates,
+      ),
+      paidUsdCents: paidThisMonthCents,
+      monthlyPaymentUsdCents: payInFull
+        ? 0
+        : convertAmountToUsdCents(
+            cardPaymentDueCents(paymentInputs),
+            account.currency,
+            settings.rates,
+          ),
+      nextPaymentDueDate: account.nextPaymentDueDate,
+      dueThisMonth: resolved.counted,
     });
   }
 
